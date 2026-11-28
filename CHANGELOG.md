@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Example: `examples/snowflake/try_safe_apply.py` runs the clone write and the clone check (#97, #98) on the Snowflake demo data and confirms the patrolled table is unchanged. Both steps have now run on a real Snowflake account, not only the DuckDB stand-in; the output is in `examples/snowflake/README.md`.
 - The dashboard prints cleanly and saves well as a PDF: a white page whatever the system theme, no incident card cut across pages, the navigation and action buttons left out, and links written out as text. The `@media print` approach came from @HarshRajSinghania in #64.
 
 ## 0.8.0 (2026-11-26)

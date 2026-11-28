@@ -29,10 +29,34 @@ Remove the demo afterwards:
 drop database DATARANGER_DEMO;
 ```
 
+## Try a fix on a clone
+
+`try_safe_apply.py` runs the first two steps of safe apply (#96) on the demo data: it patrols, clones `PAYMENTS`, replays the proven fixes on the clone, reads the fixed days back and holds them to the control totals, then confirms the patrolled table did not change.
+
+```bash
+python examples/snowflake/try_safe_apply.py
+```
+
+On a Snowflake account (X-Small warehouse, 28 November 2026) it printed:
+
+```
+Patrol: 36 incidents, 4 with a proven fix: 2026-10-16, 2026-10-23, 2026-10-26, 2026-11-03
+Clone: DATARANGER_DEMO.PUBLIC.PAYMENTS__DATARANGER_2FAE99BC  (14 rows deleted, 60 duplicates resolved, 0 amounts updated, 21 statements)
+  2026-10-16: 434 rows, gap 0.0000 (threshold 0.0135)  pass
+  2026-10-23: 461 rows, gap 0.0125 (threshold 0.0135)  pass
+  2026-10-26: 466 rows, gap 0.0000 (threshold 0.0135)  pass
+  2026-11-03: 401 rows, gap 0.0000 (threshold 0.0135)  pass
+Clone check: PASSED
+Patrolled table: 23,711 rows totalling 4,275,624.27 before, 23,711 rows totalling 4,275,624.27 after: unchanged
+Clone table:     23,637 rows
+```
+
+Your dates will differ, because the demo data is generated relative to the day you load it. The script opens one session, so a multi-factor login needs one code, which it asks for. It needs a role that may create a table in the schema. The clone is left for you to look at; the last line printed is the statement that drops it. Swapping the clone in (#99) and rolling back (#100) are not built yet.
+
 ## Signing in
 
 - **Password**, as above.
-- **Multi-factor login**: also set `SNOWFLAKE_AUTHENTICATOR=username_password_mfa` and put the current code from your authenticator app in `SNOWFLAKE_PASSCODE`.
+- **Multi-factor login**: also set `SNOWFLAKE_AUTHENTICATOR=username_password_mfa` and put the current code from your authenticator app in `SNOWFLAKE_PASSCODE`. The code must come from an authenticator app; a passkey works in the browser but cannot sign a script in. If Snowflake answers "Multi-factor authentication is required for this account", add an authenticator app under your profile's multi-factor settings in Snowsight.
 - **Key pair**, for scheduled jobs: set `SNOWFLAKE_PRIVATE_KEY_PATH` (and `SNOWFLAKE_PRIVATE_KEY_PASSPHRASE` if the key has one) instead of a password.
 - **Named connection**: `dataranger patrol --snowflake prod ...` uses the connection `prod` from `~/.snowflake/connections.toml`.
 
