@@ -37,6 +37,10 @@ def markdown(res, table: str, report: str | None = None, limit: int = 20) -> str
             lines.append(f"| ... | {len(escalated) - limit} more in the report | |" + (" |" if with_runbooks else ""))
     else:
         lines += ["", "Nothing needs a person."]
+    held = [r for r in res.incidents if r.get("restricted_by")]
+    if held:
+        lines += ["", f"{len(held)} proven fix{'es were' if len(held) != 1 else ' was'} held for a person by the playbook: "
+                  + "; ".join(f"{r['partition']} ({r['restricted_by']['rule']})" for r in held[:limit]) + "."]
     lines += ["", "No data was modified. Proposed fixes are in `fixed_version.csv` for review."]
     if report:
         lines.append(f"Full report: `{report}`")

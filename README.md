@@ -203,6 +203,29 @@ dataranger patrol --db warehouse.duckdb --table gold.payments --ref-table gold.c
 
 A sample folder is in [`examples/runbooks`](examples/runbooks); from a clone of this repository, `dataranger demo --runbooks examples/runbooks` shows it on the demo data. On it, the right document comes back first for 19 of 20 labelled incidents and within the top three for all 20 (`tests/test_runbooks.py`). We wrote both the samples and the labels, so treat that as a check that the search works, not as a benchmark; real runbooks are messier. Matching is by words, so a document that describes a problem in terms nobody would guess can be missed. Turning runbooks into reviewed rules, and letting them restrict what may be fixed automatically, are tracked in #122.
 
+### Your own rules for when to ask a person
+
+A runbook often says when not to act: nobody touches the table during month-end close, or anything large goes to finance. Put those rules in a playbook and DataRanger holds to them:
+
+```yaml
+# playbook.yml
+restrictions:
+  - never_autofix: month_end        # also quarter_end, always, or a list of dates
+    last_days: 2                    # the last two days of the month
+    table: payments                 # optional
+    reason: month-end close, the finance controller signs off
+  - never_autofix: always
+    when: scale_shift               # only when this problem fired
+  - escalate_if_rows_changed_over: 100
+  - escalate_if_amount_changed_over: 1000000
+```
+
+```bash
+dataranger patrol ... --playbook playbook.yml
+```
+
+A restriction can only turn an automatic fix into an escalation, never the reverse, so the worst a wrong rule can do is ask a person. A fix held this way stays out of `fixed_version.csv`; the report says the fix was proven and names the rule that held it, and `audit.jsonl`, `--json`, the Markdown summary and the MCP tools (`playbook`) carry the same. A playbook with a mistake stops the patrol before it reads any data, naming the entry at fault. `.json` playbooks need nothing extra; `.yml` needs `pip install "dataranger[runbooks]"`. A sample is in [`examples/runbooks/playbook.yml`](examples/runbooks/playbook.yml). Mapping a problem to a preferred fix is not built yet (#124).
+
 ## Escalating an ambiguous tie
 
 Sometimes two different repairs both reconcile perfectly against the source's control totals but leave the table in different states — for example, deduplicating a true duplicate key by keeping the first copy versus the latest, when the two copies agree on amount (so either choice passes every reconciliation check) but disagree on some other column. DataRanger can't tell which is right from the totals alone, so by default it escalates rather than silently picking one; the patrol console shows the competing fixes side by side. Pass `--allow-ambiguous-autofix` to restore the old behavior of picking the smallest change outright.

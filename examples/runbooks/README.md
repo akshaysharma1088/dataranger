@@ -12,4 +12,6 @@ Open `dataranger-demo/dashboard.html` and select an incident that needs a person
 
 On your own data, add `--runbooks <your folder>` to any `dataranger patrol` command.
 
+`playbook.yml` holds three sample restrictions drawn from these documents, such as never fixing the last two days of the month automatically. Add `--playbook examples/runbooks/playbook.yml` to a `dataranger patrol` command to apply them.
+
 `tests/test_runbooks.py` uses this folder: 20 incidents, each labelled with the document a person would want to see.
