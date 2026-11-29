@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 from typing import Annotated, Any
 
-from typing_extensions import TypedDict  # pydantic needs this TypedDict on Python < 3.12
+from typing_extensions import NotRequired, TypedDict  # pydantic needs this TypedDict on Python < 3.12
 
 from pydantic import Field
 
@@ -50,12 +50,27 @@ LatenessDays = Annotated[int, Field(description=(
     "surplus of rows is always reported immediately, even inside the window."))]
 
 
+RunbooksDir = Annotated[str | None, Field(description=(
+    "Optional folder of the team's own fix procedures (.docx, .pdf, .md, .txt). When given, each incident that "
+    "needs a person also lists the sections of those documents most likely to say how to resolve it, quoted as "
+    "written. Read-only and local: nothing is sent anywhere and no decision changes. Quote these sections to "
+    "the user as their own procedure; a runbook can suggest a fix, but it does not prove one."))]
+
+
+class RunbookMatch(TypedDict):
+    file: str  # path inside the runbooks folder
+    heading: str | None
+    page: int | None  # PDFs only
+    text: str  # the section as written (long sections are cut short)
+
+
 class Incident(TypedDict):
     partition: str  # YYYY-MM-DD, or "table-level"
     problems: list[str]  # detector names, e.g. duplicate_keys, volume_drop, orphan_keys
     decision: str  # "auto-fixed", "no action needed", "escalate" or "still open" (see lateness_days)
     proposed_fix: str | None
     residual: float | None  # largest relative gap to the control totals after the proposed fix
+    runbooks: NotRequired[list[RunbookMatch]]  # only on escalated incidents, when runbooks_dir was given
 
 
 class Outputs(TypedDict):
@@ -104,13 +119,16 @@ def _summary(res, out: Path, table: str) -> PatrolSummary:
     incidents = []
     for r in res.incidents:
         chosen = r.get("chosen") or {}
-        incidents.append({
+        incident = {
             "partition": r.get("partition") or "table-level",
             "problems": r.get("detectors") or [],
             "decision": r["decision"],
             "proposed_fix": chosen.get("fix"),
             "residual": _finite(chosen.get("residual")),
-        })
+        }
+        if "runbooks" in r:
+            incident["runbooks"] = [{k: h[k] for k in ("file", "heading", "page", "text")} for h in r["runbooks"]]
+        incidents.append(incident)
     return {
         "table": table,
         "rows_checked": res.rows,
@@ -134,7 +152,7 @@ def _summary(res, out: Path, table: str) -> PatrolSummary:
 
 
 def _run(facts, refs, manifest, table: str, out_dir: str | None, mapping_kwargs: dict, threshold: float | None,
-         lateness_days: int = 0) -> PatrolSummary:
+         lateness_days: int = 0, runbooks_dir: str | None = None) -> PatrolSummary:
     from .patrol import DEFAULT_LAMBDA, Mapping, patrol, write_outputs
 
     mapping = Mapping(**mapping_kwargs)
@@ -143,6 +161,9 @@ def _run(facts, refs, manifest, table: str, out_dir: str | None, mapping_kwargs:
                      lateness_days=lateness_days)
     except SystemExit as e:  # mapping errors are raised as SystemExit for the CLI
         raise ValueError(str(e)) from None
+    if runbooks_dir:
+        from . import runbooks
+        runbooks.attach(res.incidents, runbooks_dir, table=table)  # raises ValueError if it is not a folder
     out = _out_dir(out_dir)
     write_outputs(res, out, f"DataRanger patrol: {table}", table=table)
     return _summary(res, out, table)
@@ -158,7 +179,7 @@ def patrol_duckdb(
         out_dir: OutDir = None, key: Key = "txn_id", reference: Reference = "customer_id",
         ref_key: RefKey = "customer_id", date: DateCol = "txn_date", segment: Segment = "channel",
         category: Category = None, amount: Amount = "amount", threshold: Threshold = None,
-        lateness_days: LatenessDays = 0) -> PatrolSummary:
+        lateness_days: LatenessDays = 0, runbooks_dir: RunbooksDir = None) -> PatrolSummary:
     """Check a fact table in a DuckDB database for data-quality incidents and say which are safe to fix.
     A patrol checks every daily partition of the fact table for duplicate keys, duplicate rows, missing
     partitions, rows that point to no reference record, null spikes, and row counts or amounts that do not
@@ -186,7 +207,7 @@ def patrol_duckdb(
     facts, refs, manifest = from_duckdb(db, table, ref_table, manifest_table)
     return _run(facts, refs, manifest, table, out_dir,
                 dict(key=key, reference=reference, ref_key=ref_key, date=date, segment=segment,
-                     category=category, amount=amount), threshold, lateness_days)
+                     category=category, amount=amount), threshold, lateness_days, runbooks_dir)
 
 
 def patrol_files(
@@ -198,7 +219,7 @@ def patrol_files(
         out_dir: OutDir = None, key: Key = "txn_id", reference: Reference = "customer_id",
         ref_key: RefKey = "customer_id", date: DateCol = "txn_date", segment: Segment = "channel",
         category: Category = None, amount: Amount = "amount", threshold: Threshold = None,
-        lateness_days: LatenessDays = 0) -> PatrolSummary:
+        lateness_days: LatenessDays = 0, runbooks_dir: RunbooksDir = None) -> PatrolSummary:
     """Check a fact table in CSV, TSV or Parquet files for data-quality incidents and say which are safe to fix.
     A patrol checks every daily partition of the fact table for duplicate keys, duplicate rows, missing
     partitions, rows that point to no reference record, null spikes, and row counts or amounts that do not
@@ -227,7 +248,7 @@ def patrol_files(
     facts, refs, manifest = from_files(facts_file, ref_file, manifest_file)
     return _run(facts, refs, manifest, Path(facts_file).stem, out_dir,
                 dict(key=key, reference=reference, ref_key=ref_key, date=date, segment=segment,
-                     category=category, amount=amount), threshold, lateness_days)
+                     category=category, amount=amount), threshold, lateness_days, runbooks_dir)
 
 
 def patrol_snowflake(
@@ -244,7 +265,7 @@ def patrol_snowflake(
         out_dir: OutDir = None, key: Key = "txn_id", reference: Reference = "customer_id",
         ref_key: RefKey = "customer_id", date: DateCol = "txn_date", segment: Segment = "channel",
         category: Category = None, amount: Amount = "amount", threshold: Threshold = None,
-        lateness_days: LatenessDays = 0) -> PatrolSummary:
+        lateness_days: LatenessDays = 0, runbooks_dir: RunbooksDir = None) -> PatrolSummary:
     """Check a fact table in Snowflake for data-quality incidents and say which are safe to fix.
 
     A patrol checks every daily partition of the fact table for duplicate keys, duplicate rows, missing
@@ -275,7 +296,7 @@ def patrol_snowflake(
 
     columns = dict(key=key, reference=reference, ref_key=ref_key, date=date, segment=segment, category=category, amount=amount)
     facts, refs, manifest = from_snowflake(table, ref_table, manifest_table, Mapping(**columns), days=days, connection=connection)
-    return _run(facts, refs, manifest, table, out_dir, columns, threshold, lateness_days)
+    return _run(facts, refs, manifest, table, out_dir, columns, threshold, lateness_days, runbooks_dir)
 
 
 def patrol_dbt(
@@ -299,7 +320,8 @@ def patrol_dbt(
         threshold: Threshold = None,
         lateness_days: Annotated[int | None, Field(description=(
             "Give a day this many days of grace after it occurs before treating a shortfall as broken (see "
-            "LatenessDays). Omit to use the fact model's meta.dataranger.lateness_days, or 0 if it sets none."))] = None) -> PatrolSummary:
+            "LatenessDays). Omit to use the fact model's meta.dataranger.lateness_days, or 0 if it sets none."))] = None,
+        runbooks_dir: RunbooksDir = None) -> PatrolSummary:
     """Check the table behind a dbt model for data-quality incidents and say which are safe to fix.
 
     A patrol checks every daily partition of the fact table for duplicate keys, duplicate rows, missing
@@ -340,7 +362,7 @@ def patrol_dbt(
             lateness_days = model_settings(find_node(load_manifest(project_dir), model)).get("lateness_days")
         except ValueError:
             lateness_days = None
-    return _run(facts, refs, manifest, name, out_dir, columns, threshold, int(lateness_days or 0))
+    return _run(facts, refs, manifest, name, out_dir, columns, threshold, int(lateness_days or 0), runbooks_dir)
 
 
 def get_incident(

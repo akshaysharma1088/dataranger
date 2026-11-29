@@ -204,8 +204,13 @@ def write_outputs(res: PatrolResult, out: Path, title: str = "DataRanger patrol 
         rows.append({"partition": partition, "problems": "; ".join(r.get("detectors") or []),
                      "decision": r["decision"], "action": chosen.get("action"),
                      "tier": chosen.get("tier"), "residual": chosen.get("residual")})
-    pd.DataFrame(rows, columns=["partition", "problems", "decision", "action", "tier", "residual"]).to_csv(
-        out / "incidents.csv", index=False)
+    columns = ["partition", "problems", "decision", "action", "tier", "residual"]
+    if any("runbooks" in r for r in res.incidents):  # only when the patrol ran with --runbooks
+        from .runbooks import label
+        for row, r in zip(rows, res.incidents):
+            row["runbook"] = label(r["runbooks"][0]) if r.get("runbooks") else None
+        columns.append("runbook")
+    pd.DataFrame(rows, columns=columns).to_csv(out / "incidents.csv", index=False)
     if res.fixed_table is not None:
         res.fixed_table.to_csv(out / "fixed_version.csv", index=False)
     meta = {"table": table, "days": res.days, "lambda": res.lam, "rows": res.rows, "alpha": 0.01}

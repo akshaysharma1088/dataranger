@@ -1,0 +1,14 @@
+AMOUNTS LOADED IN CENTS
+
+Now and then one channel sends amounts in minor units (cents) while the warehouse expects dollars. The
+day's total is then about a hundred times too large for that channel while the row count is right.
+
+WHAT TO DO
+
+Confirm the factor with the channel owner first. If it is confirmed, rescale the amounts for that channel
+by dividing by 100, and only for the affected day. Never rescale the whole table. Card and ACH have been
+affected before; wire has not.
+
+CHECK
+
+After the rescale the day's amount has to match the control totals to the cent.

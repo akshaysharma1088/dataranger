@@ -51,6 +51,10 @@ def print_summary(res, out, json_output=False, metadata_report=None):
             payload["still_open"] = n["still open"]
         if metadata_report is not None:
             payload["metadata"] = metadata_report.to_dict()
+        if any("runbooks" in r for r in res.incidents):
+            payload["runbooks"] = [{"partition": r.get("partition") or "table-level",
+                                    "matches": [{k: h[k] for k in ("file", "heading", "page")} for h in r["runbooks"]]}
+                                   for r in res.incidents if r.get("runbooks")]
         print(json.dumps(payload))
         return
     still_open = f", {n['still open']} still waiting on late data" if n["still open"] else ""
@@ -78,6 +82,8 @@ def main(argv=None):
     dm = sub.add_parser("demo", help="patrol a generated table with planted problems and write the report")
     dm.add_argument("--out", default="dataranger-demo")
     dm.add_argument("--seed", type=int, default=7)
+    dm.add_argument("--runbooks", metavar="FOLDER", default=None,
+                    help="a folder of fix procedures to show next to the incidents (try examples/runbooks)")
     pt = sub.add_parser("patrol", help="patrol your own tables: DuckDB, CSV/Parquet files, Snowflake or dbt models")
     src = pt.add_argument_group("DuckDB or Snowflake source")
     src.add_argument("--db", help="DuckDB database file")
@@ -117,6 +123,9 @@ def main(argv=None):
         "leaves different data, instead of escalating the ambiguous tie (previous behavior)"))
     pt.add_argument("--skip-metadata-check", action="store_true",
                     help="skip the read-only check for columns and tables with no business definition")
+    pt.add_argument("--runbooks", metavar="FOLDER", default=None, help=(
+        "a folder of your fix procedures (.docx, .pdf, .md, .txt): each incident that needs a person shows "
+        "the matching sections as written. Runs locally and changes no decision. PDFs need the runbooks extra"))
     pt.add_argument("--out", default="dataranger-report")
     pt.add_argument("--json", action="store_true", help="print only a machine-readable JSON summary")
     pt.add_argument("--summary-md", metavar="PATH", help="also append a Markdown summary to this file (for CI job summaries)")
@@ -278,6 +287,14 @@ def main(argv=None):
         res = patrol(case.warehouse["transactions"], case.warehouse["customers"],
                      case.manifest.rename(columns={"channel": "channel"}), Mapping(),
                      source_facts=case.source["transactions"])
+        if args.runbooks:
+            from . import runbooks
+            try:
+                notes = runbooks.attach(res.incidents, args.runbooks, table="demo.payments_daily")
+            except ValueError as e:
+                raise SystemExit(f"demo: {e}") from None
+            for note in notes:
+                print(f"dataranger: note: {note}", file=sys.stderr)
         write_outputs(res, Path(args.out), "DataRanger demo patrol", table="demo.payments_daily")
         print_summary(res, args.out)
         return 0
@@ -354,6 +371,14 @@ def main(argv=None):
         lateness_days = args.lateness_days if args.lateness_days is not None else int(dbt_lateness or 0)
         res = patrol(facts, refs, man, mp, lam=args.threshold if args.threshold is not None else DEFAULT_LAMBDA,
                      lateness_days=lateness_days, detect_ties=not args.allow_ambiguous_autofix)
+        if args.runbooks:
+            from . import runbooks
+            try:
+                notes = runbooks.attach(res.incidents, args.runbooks, table=table)
+            except ValueError as e:
+                raise SystemExit(f"patrol: {e}") from None
+            for note in notes:  # a document that cannot be read is a note, never a failed patrol
+                print(f"dataranger: note: {note}", file=sys.stderr)
         write_outputs(res, Path(args.out), f"DataRanger patrol: {table}", table=table, metadata_report=meta_report)
         if args.summary_md:
             from .summary import markdown

@@ -88,6 +88,9 @@ h3{font-size:16px;margin:18px 0 8px;font-weight:600}
 .btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px 14px;border-radius:8px;font-weight:600}
 .btn.primary{background:var(--canopy);border-color:var(--canopy);color:#fff}.btn:disabled{opacity:.5;cursor:default}
 .note{font-size:13px;color:var(--ridge);margin-top:10px;max-width:72ch}
+.rb{border:1px solid var(--line);border-left:3px solid var(--canopy);border-radius:8px;padding:10px 14px;margin:8px 0;break-inside:avoid}
+.rb h4{margin:0 0 2px;font-size:14.5px}.rb .src{font-size:12.5px;color:var(--ridge);margin:0 0 6px}
+.rb p{margin:0;font-size:14px;white-space:pre-wrap;max-width:76ch}
 .toast{position:fixed;bottom:20px;right:20px;background:var(--spruce);color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
 .toast.show{opacity:1;transform:none}
 @media (max-width:900px){.app{grid-template-columns:1fr}.side{flex-direction:row;align-items:center;flex-wrap:wrap;padding:12px 16px;gap:12px}
@@ -119,6 +122,7 @@ const LABEL = {fixed:'Fixed and proven', benign:'Checked, left alone', escalate:
 function parse(fx){const m=/^(\w+)\((.*)\)$/.exec(fx||'');if(!m)return{a:fx,p:{}};const p={};
  m[2].split(', ').filter(Boolean).forEach(kv=>{const i=kv.indexOf('=');p[kv.slice(0,i)]=kv.slice(i+1)});return{a:m[1],p}}
 const fixName = fx=>{const {a,p}=parse(fx);return (FIX[a]||(()=>fx))(p)};
+const esc = t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pct = r=>r===null||r===undefined?'n/a':(!isFinite(r)?'breaks a rule':(r*100).toFixed(r<0.001?3:2)+'%');
 const fmtDate = s=>s?new Date(s+'T00:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}):'Whole table';
 const inc = D.incidents.map((r,i)=>({...r,i,k:KIND[r.decision]||'escalate',state:null}));
@@ -177,10 +181,14 @@ function detail(){const r=inc.find(x=>x.i===sel);const el=document.getElementByI
   `<div class="tiebox"><h4>${fixName(c.fix)}</h4>Matches source totals within ${pct(c.residual)}<br>Fingerprint: ${(c.table_fingerprint||'').slice(0,12)}&hellip;</div>`).join('')}</div>`:'';
  const act=r.k==='open'?'':r.k==='escalate'?(r.chosen&&!tie&&isFinite(r.chosen.residual)?`<button class="btn primary" data-act="Approved">Approve: ${fixName(r.chosen.fix).toLowerCase()}</button>`:'')+`<button class="btn" data-act="Rejected">${r.chosen&&!tie&&isFinite(r.chosen.residual)?'Reject and fix by hand':'Fix by hand'}</button>`
   :r.k==='fixed'?`<button class="btn" data-act="Rolled back">Roll back to the previous version</button>`:`<button class="btn" data-act="Reopened">Reopen as an incident</button>`;
+ const rbs=(r.runbooks||[]).length?`<h3>From your runbooks</h3>`+r.runbooks.map(h=>`<div class="rb"><h4>${esc(h.heading||h.file)}</h4>
+  <p class="src">${esc(h.file)}${h.page?', page '+h.page:''}</p><p>${esc(h.text)}</p></div>`).join('')+`<p class="note">Shown as written in your documents. A runbook can suggest a fix; only the source totals can approve one.</p>`
+  :(r.runbooks?`<h3>From your runbooks</h3><p class="note">No section in the runbooks folder matched this incident.</p>`:'');
  el.innerHTML=`<h2>${fmtDate(r.partition)}</h2><p class="verdict"><span class="badge ${r.k}">${LABEL[r.k]}</span>${why(r)}</p>
   <h3>What fired</h3><div class="chips">${alerts}</div>${facts?'<h3>The partition</h3>'+facts:''}
   ${tieboxes}
   ${cands?`<h3>Fixes DataRanger tried</h3><table class="cands"><thead><tr><th>Fix, tested on a copy</th><th>Gap to source totals (line: threshold)</th><th></th></tr></thead><tbody>${cands}</tbody></table>`:''}
+  ${rbs}
   ${act?`<div class="actions">${act}</div>`:''}<p class="note">${r.k==='open'?'No action is recorded for a still-open partition; it will be re-checked on the next patrol.':r.state?'Your decision: '+r.state.toLowerCase()+'. It will be used to recalibrate the gate.':'Your decision is recorded in the audit log and used the next time the gate is calibrated.'}</p>`;
  el.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{r.state=b.dataset.act;toast(`${b.dataset.act}: ${fmtDate(r.partition)}`);render()})}
 
