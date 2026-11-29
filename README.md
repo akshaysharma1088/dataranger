@@ -185,6 +185,24 @@ dataranger patrol --db warehouse.duckdb --table payments --ref-table customers \
 
 The summary prints a coverage line ("definitions: 14 of 19 columns") and the dashboard shows the same figure alongside any table missing a description or an owner; `metadata.csv` in the report folder has one row per table. Pass `--skip-metadata-check` to turn this off.
 
+## Your runbooks, next to the incident
+
+Many teams keep their fix procedures in Word and PDF documents. When DataRanger hands an incident to a person, it can show the part of those documents that covers it:
+
+```bash
+dataranger patrol --db warehouse.duckdb --table gold.payments --ref-table gold.customers \
+  --manifest-table gold.control_totals --runbooks ./sops
+```
+
+`--runbooks` reads the `.docx`, `.pdf`, `.md` and `.txt` files in the folder, splits them into sections, and adds up to three matching sections to every incident that needs a person. The report shows them under "From your runbooks", as written, with the file, heading and page. `incidents.csv` gets a `runbook` column naming the best match, the Markdown summary and `--json` list the matches, and the MCP patrol tools take a `runbooks_dir` and return the sections so an assistant can quote them.
+
+- **It changes no decision.** The search runs after the patrol has decided. A runbook can suggest a fix; only the source totals can approve one.
+- **It runs on your machine.** Plain keyword search (BM25) over your documents, with a small list of the words runbooks tend to use for each problem. No model, no network call.
+- **A document that cannot be read is skipped** with a one-line note. An unrelated folder shows nothing.
+- Word, Markdown and text files need nothing extra. PDFs need `pip install "dataranger[runbooks]"`.
+
+A sample folder is in [`examples/runbooks`](examples/runbooks); from a clone of this repository, `dataranger demo --runbooks examples/runbooks` shows it on the demo data. On it, the right document comes back first for 19 of 20 labelled incidents and within the top three for all 20 (`tests/test_runbooks.py`). We wrote both the samples and the labels, so treat that as a check that the search works, not as a benchmark; real runbooks are messier. Matching is by words, so a document that describes a problem in terms nobody would guess can be missed. Turning runbooks into reviewed rules, and letting them restrict what may be fixed automatically, are tracked in #122.
+
 ## Escalating an ambiguous tie
 
 Sometimes two different repairs both reconcile perfectly against the source's control totals but leave the table in different states — for example, deduplicating a true duplicate key by keeping the first copy versus the latest, when the two copies agree on amount (so either choice passes every reconciliation check) but disagree on some other column. DataRanger can't tell which is right from the totals alone, so by default it escalates rather than silently picking one; the patrol console shows the competing fixes side by side. Pass `--allow-ambiguous-autofix` to restore the old behavior of picking the smallest change outright.
@@ -358,6 +376,7 @@ None of your data, in normal use.
   modified; fixes are written to a new version.
 - **The MCP server** runs on your machine over stdio and exposes read-only tools. Warehouse
   credentials stay in your environment and are never tool arguments.
+- **Runbooks** (`--runbooks`) are read from the folder you name and searched on your machine. Their text is copied into the report files and nowhere else.
 - **No telemetry.** DataRanger does not report usage anywhere.
 - **The dashboard** is a single HTML file. When you open it, your browser fetches two web fonts from
   Google Fonts; no data is sent with that request.

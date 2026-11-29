@@ -21,7 +21,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=7", "ipython>=8", "pyyaml>=6"]
+test = ["pytest>=7", "ipython>=8", "pyyaml>=6", "pypdf>=4"]
 # read from Snowflake: `dataranger patrol --snowflake ...`
 snowflake = ["snowflake-connector-python[pandas]>=3.12"]
 # patrol dbt models: `dataranger patrol --dbt-model ...` (add the snowflake, postgres or bigquery extra for those targets)
@@ -30,6 +30,8 @@ dbt = ["pyyaml>=6"]
 postgres = ["psycopg[binary]>=3.1"]
 # a dbt BigQuery target (experimental): `pip install "dataranger[dbt,bigquery]"`
 bigquery = ["google-cloud-bigquery>=3"]
+# PDF runbooks for `dataranger patrol --runbooks FOLDER` (Word, Markdown and text need nothing extra)
+runbooks = ["pypdf>=4"]
 # kept so `pip install "dataranger[mcp]"` from 0.4.0 still works; mcp is now a core dependency
 mcp = []
 # everything reproduce.sh needs beyond the core package

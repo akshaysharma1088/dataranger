@@ -15,16 +15,26 @@ def markdown(res, table: str, report: str | None = None, limit: int = 20) -> str
     ]
     escalated = [r for r in res.incidents if r["decision"] == "escalate"]
     if escalated:
-        lines += ["", "### Needs a person", "", "| Partition | Problems | Best-supported fix |", "|---|---|---|"]
+        with_runbooks = any("runbooks" in r for r in escalated)  # the patrol ran with --runbooks
+        head = "| Partition | Problems | Best-supported fix |" + (" Runbook |" if with_runbooks else "")
+        lines += ["", "### Needs a person", "", head, "|---|---|---|" + ("---|" if with_runbooks else "")]
+
+        def runbook(r):
+            if not with_runbooks:
+                return ""
+            from .runbooks import label
+            return f" {label(r['runbooks'][0]).replace('|', '/')} |" if r.get("runbooks") else " |"
+
         for r in escalated[:limit]:
             if r.get("table_level"):  # schema changes always go to a person
-                lines.append("| whole table | a column was renamed or changed type upstream | none: a person applies the fix |")
+                lines.append("| whole table | a column was renamed or changed type upstream | none: a person applies the fix |"
+                             + runbook(r))
                 continue
             chosen = r.get("chosen") or {}
             problems = ", ".join(r.get("detectors") or []) or "unknown"
-            lines.append(f"| {r.get('partition')} | {problems} | {chosen.get('fix') or 'none proven'} |")
+            lines.append(f"| {r.get('partition')} | {problems} | {chosen.get('fix') or 'none proven'} |" + runbook(r))
         if len(escalated) > limit:
-            lines.append(f"| ... | {len(escalated) - limit} more in the report | |")
+            lines.append(f"| ... | {len(escalated) - limit} more in the report | |" + (" |" if with_runbooks else ""))
     else:
         lines += ["", "Nothing needs a person."]
     lines += ["", "No data was modified. Proposed fixes are in `fixed_version.csv` for review."]

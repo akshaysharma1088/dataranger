@@ -1,0 +1,3 @@
+SQL STYLE GUIDE
+
+Keywords in lower case. One column per line in a select list. Name tables in the plural.
