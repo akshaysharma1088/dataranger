@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The Snowflake clone now carries the table's grants.** `write_fix_to_clone` clones with `COPY GRANTS`. A test on a real account showed that `ALTER TABLE ... SWAP WITH` keeps privileges with the table object, not the name, so a clone made without them would cut off every role that reads the table once it is swapped in. The same test showed a stream on the table stays with the old object after a swap, with no error; the swap step (#99) will check for streams. Details are on #99.
 - Example: `examples/snowflake/try_safe_apply.py` runs the clone write and the clone check (#97, #98) on the Snowflake demo data and confirms the patrolled table is unchanged. Both steps have now run on a real Snowflake account, not only the DuckDB stand-in; the output is in `examples/snowflake/README.md`.
 - The dashboard prints cleanly and saves well as a PDF: a white page whatever the system theme, no incident card cut across pages, the navigation and action buttons left out, and links written out as text. The `@media print` approach came from @HarshRajSinghania in #64.
 

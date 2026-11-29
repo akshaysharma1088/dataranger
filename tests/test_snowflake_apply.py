@@ -34,7 +34,8 @@ class Cursor:
         self.fake.queries.append(query)
         if self.fake.fail_on and self.fake.fail_on in query:
             raise RuntimeError("002003 (42S02): SQL compilation error\nmore detail")
-        head, sep, source = query.partition(" clone ")  # DuckDB has no zero-copy clone
+        head, sep, source = query.partition(" clone ")  # DuckDB has no zero-copy clone, and no grants to copy
+        source = source.removesuffix(" copy grants")
         self.result = self.fake.con.execute(f"{head} as select * from {source}" if sep else query)
         self.description = self.result.description
         self.sfqid = f"01-{len(self.fake.queries):04d}"
@@ -139,7 +140,8 @@ def test_no_statement_writes_to_the_patrolled_table(facts):
         target = q.split()[2] if q.startswith(("delete from", "insert into")) else q.split()[1] if q.startswith("update") else None
         assert target in (None, clone, keep), q
     creates = [q for q in wh.queries if q.startswith("create")]
-    assert creates[0] == f"create table {clone} clone GOLD.PAYMENTS" and all(clone in q for q in creates)
+    # the clone carries the patrolled table's grants, so they survive a later swap (#99)
+    assert creates[0] == f"create table {clone} clone GOLD.PAYMENTS copy grants" and all(clone in q for q in creates)
     assert not any(q.startswith(("drop", "alter", "truncate")) and q.split()[-1] == "GOLD.PAYMENTS" for q in wh.queries)
 
 
