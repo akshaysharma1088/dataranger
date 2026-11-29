@@ -51,7 +51,7 @@ Patrolled table: 23,711 rows totalling 4,275,624.27 before, 23,711 rows totallin
 Clone table:     23,637 rows
 ```
 
-Your dates will differ, because the demo data is generated relative to the day you load it. The script opens one session, so a multi-factor login needs one code, which it asks for. It needs a role that may create a table in the schema. The clone is left for you to look at; the last line printed is the statement that drops it. Swapping the clone in (#99) and rolling back (#100) are not built yet.
+Your dates will differ, because the demo data is generated relative to the day you load it. The script opens one session, so a multi-factor login needs one code, which it asks for. It needs a role that may create a table in the schema. The clone is made with `COPY GRANTS`, so it carries the same privileges as the table it was cloned from. The clone is left for you to look at; the last line printed is the statement that drops it. Swapping the clone in (#99) and rolling back (#100) are not built yet.
 
 ## Signing in
 

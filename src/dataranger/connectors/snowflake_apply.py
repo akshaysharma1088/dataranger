@@ -172,7 +172,10 @@ def write_fix_to_clone(table: str, facts: pd.DataFrame, fixed: pd.DataFrame, map
 
     created = False
     try:
-        run(f"create table {clone} clone {table}")
+        # COPY GRANTS: a swap keeps privileges with the table object, not the name, so a clone made without
+        # them would cut off every role that reads the table once it is swapped in (#99). The clone's name
+        # is new each run, so the grants are copied from the patrolled table.
+        run(f"create table {clone} clone {table} copy grants")
         created = True
         for plan in plans:
             before, inside = statements(plan, clone, mapping, keep_table)
