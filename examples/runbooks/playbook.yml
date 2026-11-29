@@ -1,0 +1,18 @@
+# A team's own rules for when a proven fix must still go to a person.
+# Use it with:  dataranger patrol ... --playbook examples/runbooks/playbook.yml
+#
+# A restriction can only turn an automatic fix into an escalation, never the reverse.
+restrictions:
+  # finance/month-end-close.md: nobody changes PAYMENTS in the last two days of the month without sign-off
+  - never_autofix: month_end
+    last_days: 2
+    table: payments
+    reason: month-end close, the finance controller signs off
+
+  # finance/amounts-in-cents.txt: confirm the factor with the channel owner first
+  - never_autofix: always
+    when: scale_shift
+    reason: confirm the factor with the channel owner first
+
+  # anything large goes to a person, whatever the cause
+  - escalate_if_amount_changed_over: 1000000

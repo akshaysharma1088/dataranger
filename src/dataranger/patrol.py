@@ -127,14 +127,17 @@ class PatrolResult:
 
 def patrol(facts: pd.DataFrame, refs: pd.DataFrame, manifest: pd.DataFrame, mapping: Mapping,
            lam: float = DEFAULT_LAMBDA, source_facts: pd.DataFrame | None = None, retention_days: int = 14,
-           lateness_days: int = 0, detect_ties: bool = True) -> PatrolResult:
+           lateness_days: int = 0, detect_ties: bool = True, restrictions: list | None = None,
+           table: str | None = None) -> PatrolResult:
     """Detect, propose, verify and gate. `manifest` has columns date, segment ('*' for the total), n, amount.
 
     `lateness_days` (issue #85): a day that is short of its control totals stays "still open" -- neither
     auto-fixed nor escalated -- for this many days after it occurs, instead of being reported as an
     incident; see `repair.agent.run`. `detect_ties` (issue #91): escalate when two or more candidate
     fixes reconcile equally well but leave different data, instead of silently picking one; see
-    `repair.gate.select`."""
+    `repair.gate.select`. `restrictions` (issue #125): a team's own rules for when a proven fix must still
+    go to a person; they can only turn an automatic fix into an escalation. `table` is the table's name, for
+    restrictions that name one."""
     mapping.validate_facts(facts)
     mapping.validate_refs(refs)
     mapping.validate_manifest(manifest)
@@ -167,10 +170,30 @@ def patrol(facts: pd.DataFrame, refs: pd.DataFrame, manifest: pd.DataFrame, mapp
                 sp = src[src["txn_date"] == d] if len(src) else None
                 fx = _parse(c["fix"])
                 new = F.apply(fx, part, sp, cust)
-                fixed = pd.concat([fixed[fixed["txn_date"] != d], new], ignore_index=True)
+                held = _restricted(restrictions, table, d, r, part, new)
+                if held is not None:  # the fix is proven, but the team's own rule says a person decides
+                    r["decision"] = "escalate"
+                    r.pop("applied", None)
+                    r["restricted_by"] = {"restriction": held.number, "rule": held.describe()}
+                else:
+                    fixed = pd.concat([fixed[fixed["txn_date"] != d], new], ignore_index=True)
         r["chosen"] = c
     return PatrolResult(recs, mapping.to_user(fixed.sort_values(["txn_date", "txn_id"], ignore_index=True)),
                         days=[d.isoformat() for d in days], lam=lam, rows=len(t))
+
+
+def _restricted(restrictions, table, day, rec, before: pd.DataFrame, after: pd.DataFrame):
+    """The first restriction that stops this proven fix from running on its own, or None."""
+    if not restrictions:
+        return None
+    from .restrictions import first_that_applies
+    b, a = before.drop_duplicates("txn_id"), after.drop_duplicates("txn_id")
+    both = b.merge(a, on="txn_id", suffixes=("_b", "_a"))
+    repriced = int((both["amount_b"].round(6) != both["amount_a"].round(6)).sum())
+    return first_that_applies(
+        restrictions, table=table, day=day, detectors=rec.get("detectors") or [],
+        rows_changed=abs(len(before) - len(after)) + repriced,
+        amount_changed=float(after["amount"].sum()) - float(before["amount"].sum()))
 
 
 def _parse(s: str) -> F.Fix:

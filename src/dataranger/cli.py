@@ -51,6 +51,9 @@ def print_summary(res, out, json_output=False, metadata_report=None):
             payload["still_open"] = n["still open"]
         if metadata_report is not None:
             payload["metadata"] = metadata_report.to_dict()
+        held = [r for r in res.incidents if r.get("restricted_by")]
+        if held:
+            payload["held_by_playbook"] = [{"partition": r["partition"], "rule": r["restricted_by"]["rule"]} for r in held]
         if any("runbooks" in r for r in res.incidents):
             payload["runbooks"] = [{"partition": r.get("partition") or "table-level",
                                     "matches": [{k: h[k] for k in ("file", "heading", "page")} for h in r["runbooks"]]}
@@ -60,6 +63,9 @@ def print_summary(res, out, json_output=False, metadata_report=None):
     still_open = f", {n['still open']} still waiting on late data" if n["still open"] else ""
     print(f"{len(res.incidents)} incidents: {n['auto-fixed']} fixed, {n['no action needed']} checked and left alone, "
           f"{n['escalate']} for you{still_open}. Report: {out}/dashboard.html")
+    held = sum(bool(r.get("restricted_by")) for r in res.incidents)
+    if held:
+        print(f"{held} proven fix{'es were' if held != 1 else ' was'} held for a person by your playbook.")
     if metadata_report is not None:
         print(metadata_report.coverage_line())
 
@@ -123,6 +129,9 @@ def main(argv=None):
         "leaves different data, instead of escalating the ambiguous tie (previous behavior)"))
     pt.add_argument("--skip-metadata-check", action="store_true",
                     help="skip the read-only check for columns and tables with no business definition")
+    pt.add_argument("--playbook", metavar="FILE", default=None, help=(
+        "your team's own restrictions (.yml or .json), such as never fixing month-end days automatically. "
+        "A restriction can only send a proven fix to a person, never the reverse"))
     pt.add_argument("--runbooks", metavar="FOLDER", default=None, help=(
         "a folder of your fix procedures (.docx, .pdf, .md, .txt): each incident that needs a person shows "
         "the matching sections as written. Runs locally and changes no decision. PDFs need the runbooks extra"))
@@ -369,8 +378,16 @@ def main(argv=None):
         if facts is not None and not len(facts):
             raise SystemExit("patrol: the facts table has no rows" + (f" in the last {args.days} days" if args.days else ""))
         lateness_days = args.lateness_days if args.lateness_days is not None else int(dbt_lateness or 0)
+        rules = None
+        if args.playbook:
+            from .restrictions import load
+            try:
+                rules = load(args.playbook)
+            except ValueError as e:
+                raise SystemExit(f"patrol: {e}") from None
         res = patrol(facts, refs, man, mp, lam=args.threshold if args.threshold is not None else DEFAULT_LAMBDA,
-                     lateness_days=lateness_days, detect_ties=not args.allow_ambiguous_autofix)
+                     lateness_days=lateness_days, detect_ties=not args.allow_ambiguous_autofix,
+                     restrictions=rules, table=table)
         if args.runbooks:
             from . import runbooks
             try:

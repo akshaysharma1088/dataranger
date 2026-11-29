@@ -30,8 +30,9 @@ dbt = ["pyyaml>=6"]
 postgres = ["psycopg[binary]>=3.1"]
 # a dbt BigQuery target (experimental): `pip install "dataranger[dbt,bigquery]"`
 bigquery = ["google-cloud-bigquery>=3"]
-# PDF runbooks for `dataranger patrol --runbooks FOLDER` (Word, Markdown and text need nothing extra)
-runbooks = ["pypdf>=4"]
+# PDF runbooks for `patrol --runbooks FOLDER` (Word, Markdown and text need nothing extra), and YAML
+# playbooks for `patrol --playbook FILE` (a .json playbook needs nothing extra)
+runbooks = ["pypdf>=4", "pyyaml>=6"]
 # kept so `pip install "dataranger[mcp]"` from 0.4.0 still works; mcp is now a core dependency
 mcp = []
 # everything reproduce.sh needs beyond the core package
