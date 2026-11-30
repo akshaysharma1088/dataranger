@@ -7,13 +7,13 @@ theme:
   name: material
   palette:
     - scheme: default
-      primary: teal
+      primary: custom
       accent: teal
       toggle:
         icon: material/weather-night
         name: Switch to dark mode
     - scheme: slate
-      primary: teal
+      primary: custom
       accent: teal
       toggle:
         icon: material/weather-sunny
@@ -25,7 +25,7 @@ theme:
     - search.suggest
     - search.highlight
     - content.code.copy
-  logo: assets/ranger-zero-icon.png
+  logo: assets/ranger-zero-head.png
   favicon: assets/ranger-zero-icon.png
 plugins:
   - search
