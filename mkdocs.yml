@@ -37,7 +37,7 @@ markdown_extensions:
   - pymdownx.highlight
   - pymdownx.superfences
 extra_css:
-  - stylesheets/ranger.css
+  - stylesheets/dataranger.css
 extra_javascript:
   - javascripts/simulator.js
 nav:
