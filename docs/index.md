@@ -47,6 +47,17 @@ No account or API key required for the demo.
 
 </div>
 
+## Meet Ranger Zero
+
+Ranger Zero is the DataRanger mascot. Each pose is one thing a patrol can be doing.
+
+<div class="dr-zero">
+<figure><img src="assets/ranger-zero-scanning.png" alt="Ranger Zero with a magnifying glass"><figcaption><strong>Scanning</strong>Patrol in progress</figcaption></figure>
+<figure><img src="assets/ranger-zero-repairing.png" alt="Ranger Zero holding a wrench"><figcaption><strong>Repairing</strong>A candidate fix, tried on a copy</figcaption></figure>
+<figure><img src="assets/ranger-zero-verified.png" alt="Ranger Zero with a check mark"><figcaption><strong>Verified</strong>The fix matches the source</figcaption></figure>
+<figure><img src="assets/ranger-zero-needs-you.png" alt="Ranger Zero raising a flag"><figcaption><strong>Needs you</strong>Sent to a person, with the evidence</figcaption></figure>
+</div>
+
 ## See the evidence
 
 ![Patrol console](patrol-console.png)
