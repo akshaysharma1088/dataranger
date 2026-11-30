@@ -23,6 +23,12 @@ wrong fixes under a rate you choose. Everything else goes to a person, with the 
   <img src="https://img.shields.io/badge/python-3.10%2B-5fb98a" alt="Python 3.10+">
 </p>
 
+<p align="center">
+  <a href="https://akshaysharma1088.github.io/dataranger/"><b>Documentation</b></a> ·
+  <a href="https://akshaysharma1088.github.io/dataranger/getting-started/">Quickstart</a> ·
+  <a href="https://akshaysharma1088.github.io/dataranger/playground/">Playground</a>
+</p>
+
 <p align="center"><sub>The dotted line under the name is a patrol trail: one marker per daily partition, the same marks the patrol console uses.</sub></p>
 
 ---

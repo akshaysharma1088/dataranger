@@ -16,8 +16,6 @@ Share feedback voluntarily via [GitHub Discussions](https://github.com/akshaysha
 
 ## Contribute
 
-## Contributing
-
 Contributions are welcome. Issues labelled [good first issue](https://github.com/akshaysharma1088/dataranger/labels/good%20first%20issue) are small and come with clear steps; see [CONTRIBUTING.md](https://github.com/akshaysharma1088/dataranger/blob/main/CONTRIBUTING.md) to get started.
 
 If DataRanger is useful to you, a ⭐ on the repo helps other people find it.

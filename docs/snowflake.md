@@ -1,7 +1,5 @@
 # Snowflake integration
 
-## Snowflake
-
 ```bash
 pip install "dataranger[snowflake]"
 dataranger patrol --snowflake --table ANALYTICS.GOLD.PAYMENTS --ref-table ANALYTICS.GOLD.CUSTOMERS \
