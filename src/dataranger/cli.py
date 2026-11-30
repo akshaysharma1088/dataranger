@@ -7,8 +7,8 @@ from . import __version__
 
 STAGES = [
     ("Detect", "rules and statistics find the problem; no LLM"),
-    ("Diagnose", "an LLM answers one narrow question about the cause"),
-    ("Propose fix", "a templated fix; the LLM fills parameters only"),
+    ("Diagnose", "the alerts that fired point to the possible causes; no LLM"),
+    ("Propose fix", "candidate fixes from a fixed menu of templates; no LLM in a patrol"),
     ("Verify", "pipeverify checks the fix against source data, on a copy"),
     ("Gate", "apply as a new version if proven and low risk; otherwise escalate"),
     ("Report", "every decision lands on the dashboard and the audit log"),
