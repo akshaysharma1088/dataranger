@@ -1,0 +1,57 @@
+site_name: DataRanger
+site_description: Evidence-based data pipeline repair and independent verification.
+site_url: https://akshaysharma1088.github.io/dataranger/
+repo_url: https://github.com/akshaysharma1088/dataranger
+repo_name: akshaysharma1088/dataranger
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: teal
+      accent: teal
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - scheme: slate
+      primary: teal
+      accent: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+  icon:
+    logo: material/shield-check
+plugins:
+  - search
+markdown_extensions:
+  - attr_list
+  - admonition
+  - tables
+  - pymdownx.highlight
+  - pymdownx.superfences
+extra_css:
+  - stylesheets/ranger.css
+extra_javascript:
+  - javascripts/simulator.js
+nav:
+  - Home: index.md
+  - Quickstart: getting-started.md
+  - Playground: playground.md
+  - User guide: guide.md
+  - Integrations:
+      - Snowflake: snowflake.md
+      - dbt: dbt.md
+      - Airflow and GitHub Actions: automation.md
+      - MCP and Docker: mcp.md
+  - Research:
+      - Benchmarks: benchmarks.md
+      - Reproducibility and citation: research.md
+  - Security: privacy.md
+  - Community: community.md
+  - FAQ: faq.md
