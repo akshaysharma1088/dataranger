@@ -25,8 +25,8 @@ theme:
     - search.suggest
     - search.highlight
     - content.code.copy
-  icon:
-    logo: material/shield-check
+  logo: assets/ranger-zero-icon.png
+  favicon: assets/ranger-zero-icon.png
 plugins:
   - search
 markdown_extensions:

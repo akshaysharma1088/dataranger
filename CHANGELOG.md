@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Ranger Zero**, a mascot for DataRanger. It is the logo and browser-tab icon of the documentation site, and the home page shows its four poses: scanning, repairing, verified and needs you.
 - **A documentation site** at https://akshaysharma1088.github.io/dataranger/, built from `docs/` with MkDocs Material and deployed from `main`: quickstart, user guide, the Snowflake, dbt, Airflow, GitHub Actions and MCP pages, the benchmark write-up, and a small browser playground that illustrates how source totals decide between candidate fixes (it is a simulation, not the engine).
 - The benchmark write-up moved from the README to `docs/benchmarks.md`; the README keeps the headline table and a link. Two leftover working notes ("this branch adds", "detection so far") are gone.
 - The patrol loop in the README and in `dataranger plan` said a language model diagnoses each incident and fills in the fix. A patrol has never called one: the alerts point to the candidate fixes, which come from a fixed menu of templates. A model is only tried as the proposer in the benchmark. The wording now says so and agrees with "What data leaves your machine".
