@@ -40,6 +40,7 @@ bench = ["pytest>=7", "matplotlib>=3.7", "scikit-learn>=1.3", "duckdb-extension-
 
 [project.urls]
 Homepage = "https://akshaysharma1088.github.io/"
+Documentation = "https://akshaysharma1088.github.io/dataranger/"
 Repository = "https://github.com/akshaysharma1088/dataranger"
 Issues = "https://github.com/akshaysharma1088/dataranger/issues"
 "Author LinkedIn" = "https://www.linkedin.com/in/akshay-sharma-1088"
