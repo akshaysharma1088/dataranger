@@ -10,3 +10,4 @@ figures/
 *.duckdb
 real_feed_work/
 benchmarks/cdc_reference/work/
+site/
