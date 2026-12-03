@@ -7,11 +7,31 @@
 <h3 align="center">DataRanger patrols your data, fixes what it can prove, and calls you for the rest.</h3>
 
 <p align="center">
-A park ranger walks the trails, fixes what is safe to fix on the spot, radios in anything dangerous,
-and files a report. DataRanger does the same for your tables. It finds data-quality incidents, tests every
-candidate fix on a copy against the source's control totals, applies only the fixes it can prove, and keeps
-wrong fixes under a rate you choose. Everything else goes to a person, with the evidence attached.
+DataRanger finds data-quality incidents, tests every candidate fix on a copy against the source's control
+totals, and applies only the fixes it can prove. Everything else goes to a person, with the evidence attached.
 </p>
+
+<p align="center">
+On the DQ-Repair benchmark, a rules engine left wrong data behind in 31% of incidents and an agent checked
+only by monitors in 24%. <b>DataRanger kept it under 1%</b> while handling 59% of incidents without a person.
+</p>
+
+## See it in a minute
+
+```bash
+pip install dataranger
+dataranger demo
+```
+
+The demo patrols a sample payments table with planted problems and writes a report you open in a browser. It runs locally in a few seconds, with no account or API key.
+
+<p align="center"><sub>Works with Snowflake · dbt · DuckDB · CSV and Parquet files · GitHub Actions · MCP</sub></p>
+
+![Installing DataRanger, running the demo, and opening a fixed incident in the report](https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/demo.gif)
+
+For each incident the report shows every fix DataRanger tested on a copy and how far each one left the data from the source's control totals. Above, dividing one channel's amounts by 100 matches the source exactly, so that fix was applied; the same fix on every channel would have left a 99% gap. To run it on your own tables, see [Try it](#try-it).
+
+If DataRanger is useful to you, a ⭐ on the repo helps other people find it.
 
 <p align="center">
   <a href="https://pypi.org/project/dataranger/"><img src="https://img.shields.io/pypi/v/dataranger?label=pypi&color=5fb98a" alt="PyPI"></a>
@@ -29,26 +49,14 @@ wrong fixes under a rate you choose. Everything else goes to a person, with the 
   <a href="https://akshaysharma1088.github.io/dataranger/playground/">Playground</a>
 </p>
 
-<p align="center"><sub>The dotted line under the name is a patrol trail: one marker per daily partition, the same marks the patrol console uses.</sub></p>
-
 ---
 
-Most data-quality tools stop at an alert. Letting an AI agent fix data is the obvious next step, and a risky one: a wrong fix can pass every monitor you have. In the DQ-Repair benchmark, a rules engine left wrong data behind in 31% of incidents and an agent checked only by monitors in 24%. DataRanger's calibrated gate kept it under 1% while handling 59% of incidents without a person.
-
-## See it in a minute
-
-```bash
-pip install dataranger
-dataranger demo
-```
-
-The demo patrols a sample payments table with planted problems and writes a report you open in a browser. It runs locally in a few seconds, with no account or API key.
-
-![Installing DataRanger, running the demo, and opening a fixed incident in the report](https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/demo.gif)
-
-For each incident the report shows every fix DataRanger tested on a copy and how far each one left the data from the source's control totals. Above, dividing one channel's amounts by 100 matches the source exactly, so that fix was applied; the same fix on every channel would have left a 99% gap. To run it on your own tables, see [Try it](#try-it).
-
 ## The patrol loop
+
+A park ranger walks the trails, fixes what is safe to fix on the spot, radios in anything dangerous,
+and files a report. DataRanger does the same for your tables.
+
+Most data-quality tools stop at an alert. Letting an AI agent fix data is the obvious next step, and a risky one: a wrong fix can pass every monitor you have. So every patrol follows the same six steps.
 
 1. **Detect.** Rules and statistics find nulls, duplicates, schema drift, late partitions, broken references, unit errors and silent shifts. No LLM.
 2. **Diagnose.** The alerts that fired on a day point to its possible causes. No LLM.
@@ -430,8 +438,6 @@ These are benchmark numbers on synthetic data, not results from a production sys
 ## Contributing
 
 Contributions are welcome. Issues labelled [good first issue](https://github.com/akshaysharma1088/dataranger/labels/good%20first%20issue) are small and come with clear steps; see [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
-
-If DataRanger is useful to you, a ⭐ on the repo helps other people find it.
 
 ## Citing
 
