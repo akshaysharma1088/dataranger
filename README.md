@@ -1,10 +1,24 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/banner.svg" alt="DataRanger" width="720">
+  <img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/banner.svg" alt="DataRanger patrols your data, fixes what it can prove, and calls you for the rest." width="820">
 </p>
 
 <!-- mcp-name: io.github.akshaysharma1088/dataranger -->
 
-<h3 align="center">DataRanger patrols your data, fixes what it can prove, and calls you for the rest.</h3>
+<p align="center">
+  <a href="https://pypi.org/project/dataranger/"><img src="https://img.shields.io/pypi/v/dataranger?label=pypi&color=5fb98a" alt="PyPI"></a>
+  <a href="https://pepy.tech/projects/dataranger"><img src="https://static.pepy.tech/personalized-badge/dataranger?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads" alt="PyPI Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-e8b53a" alt="License"></a>
+  <a href="https://github.com/akshaysharma1088/dataranger/actions/workflows/ci.yml"><img src="https://github.com/akshaysharma1088/dataranger/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://www.bestpractices.dev/projects/16714"><img src="https://www.bestpractices.dev/projects/16714/badge" alt="OpenSSF Best Practices"></a>
+  <a href="https://doi.org/10.5281/zenodo.23787418"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.23787418.svg" alt="DOI"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-5fb98a" alt="Python 3.10+">
+</p>
+
+<p align="center">
+  <a href="https://akshaysharma1088.github.io/dataranger/"><b>Documentation</b></a> ·
+  <a href="https://akshaysharma1088.github.io/dataranger/getting-started/">Quickstart</a> ·
+  <a href="https://akshaysharma1088.github.io/dataranger/playground/">Playground</a>
+</p>
 
 <p align="center">
 DataRanger finds data-quality incidents, tests every candidate fix on a copy against the source's control
@@ -32,22 +46,6 @@ The demo patrols a sample payments table with planted problems and writes a repo
 For each incident the report shows every fix DataRanger tested on a copy and how far each one left the data from the source's control totals. Above, dividing one channel's amounts by 100 matches the source exactly, so that fix was applied; the same fix on every channel would have left a 99% gap. To run it on your own tables, see [Try it](#try-it).
 
 If DataRanger is useful to you, a ⭐ on the repo helps other people find it.
-
-<p align="center">
-  <a href="https://pypi.org/project/dataranger/"><img src="https://img.shields.io/pypi/v/dataranger?label=pypi&color=5fb98a" alt="PyPI"></a>
-  <a href="https://pepy.tech/projects/dataranger"><img src="https://static.pepy.tech/personalized-badge/dataranger?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads" alt="PyPI Downloads"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-e8b53a" alt="License"></a>
-  <a href="https://github.com/akshaysharma1088/dataranger/actions/workflows/ci.yml"><img src="https://github.com/akshaysharma1088/dataranger/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://www.bestpractices.dev/projects/16714"><img src="https://www.bestpractices.dev/projects/16714/badge" alt="OpenSSF Best Practices"></a>
-  <a href="https://doi.org/10.5281/zenodo.23787418"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.23787418.svg" alt="DOI"></a>
-  <img src="https://img.shields.io/badge/python-3.10%2B-5fb98a" alt="Python 3.10+">
-</p>
-
-<p align="center">
-  <a href="https://akshaysharma1088.github.io/dataranger/"><b>Documentation</b></a> ·
-  <a href="https://akshaysharma1088.github.io/dataranger/getting-started/">Quickstart</a> ·
-  <a href="https://akshaysharma1088.github.io/dataranger/playground/">Playground</a>
-</p>
 
 ---
 
