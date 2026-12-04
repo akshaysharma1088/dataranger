@@ -366,3 +366,26 @@ def test_bad_names_are_refused_before_connecting_and_errors_are_one_line(patroll
     with pytest.raises(ValueError, match=r"^Snowflake query failed: 002003 \(42S02\): SQL compilation error$"):
         patrolled.verify()
     assert patrolled.wh.closed
+def test_statements_target_any_table_and_scratch_table():
+    plan = sa.PartitionPlan(D1, delete_keys=["p4"], keep_copies=[("p2", 20.0), ("p3", 35.0)], set_amounts=[("p5", 10.0)])
+    before, inside = sa.statements(plan, "DB.SCHEMA.PAYMENTS", MAPPING, "DB.SCHEMA.PAYMENTS__DATARANGER_T1_KEEP")
+    all_sql = before + inside
+    assert all_sql
+    for stmt in all_sql:
+        assert "DB.SCHEMA.PAYMENTS" in stmt
+        if "PAYMENTS__DATARANGER" in stmt:
+            assert "DB.SCHEMA.PAYMENTS__DATARANGER_T1_KEEP" in stmt
+
+
+def test_statements_duplicated_key_order():
+    plan = sa.PartitionPlan(D1, keep_copies=[("p2", 20.0)])
+    before, inside = sa.statements(plan, "DB.SCHEMA.PAYMENTS", MAPPING, "DB.SCHEMA.PAYMENTS__DATARANGER_T1_KEEP")
+    assert before == [
+        "create or replace table DB.SCHEMA.PAYMENTS__DATARANGER_T1_KEEP as select * from DB.SCHEMA.PAYMENTS where 1 = 0",
+        "insert into DB.SCHEMA.PAYMENTS__DATARANGER_T1_KEEP select distinct * from DB.SCHEMA.PAYMENTS "
+        "where booking_date = '2026-11-01'::date and (payment_id, amount) in (('p2', 20.00))",
+    ]
+    assert inside == [
+        "delete from DB.SCHEMA.PAYMENTS where booking_date = '2026-11-01'::date and payment_id in ('p2')",
+        "insert into DB.SCHEMA.PAYMENTS select * from DB.SCHEMA.PAYMENTS__DATARANGER_T1_KEEP",
+    ]
