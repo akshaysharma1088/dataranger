@@ -120,7 +120,7 @@ def detect(warehouse: dict[str, pd.DataFrame], expected_days: list[date],
             n = tot[d]
             for v in share.columns:
                 p0 = base_share[v]
-                if p0 <= 0:
+                if p0 <= 0 or p0 >= 1:
                     continue
                 z = (share.at[d, v] - p0) / np.sqrt(p0 * (1 - p0) / n)
                 if abs(z) >= z_mix:

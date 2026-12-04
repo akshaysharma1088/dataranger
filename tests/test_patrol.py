@@ -113,3 +113,19 @@ def test_cli_patrol_wrong_key_exits_clearly(tmp_path, capsys):
     if msg in ("0", "1", "2"):
         msg = capsys.readouterr().err or capsys.readouterr().out
     assert "wrong_id" in msg and "--key" in msg
+
+
+def test_patrol_single_valued_category_no_runtime_warning():
+    import warnings
+    from dataranger.bench.detect import detect
+
+    case = inject(generate(42, "small", n_days=40))
+    facts = case.warehouse["transactions"].copy()
+    facts["category"] = "default"
+    man = case.manifest
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        res = patrol(facts, case.warehouse["customers"], man, Mapping())
+        assert res is not None
+        findings = detect({**case.warehouse, "transactions": facts}, sorted(man["txn_date"].unique()))
+        assert isinstance(findings, list)
