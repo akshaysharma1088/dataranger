@@ -139,5 +139,4 @@ dataranger note --report dataranger-report --partition 2026-11-25 \
     --checked "compared with the upstream export, three rows were never sent" \
     --decision released
 ```
-
-Each call appends one JSON line to `resolutions.jsonl` inside the report folder (`partition`, `decision` — one of `released`, `kept`, or `fixed-by-hand` — `checked`, and a UTC `timestamp`), leaving `audit.jsonl`, `incidents.csv`, and `fixed_version.csv` untouched. Unknown partitions or partitions whose decision was not `escalate` exit with an error.
+Each call appends one JSON line to `resolutions.jsonl` inside the report folder (`partition`, `decision`, one of `released`, `kept`, or `fixed-by-hand`, `checked`, and a UTC `timestamp`), leaving `audit.jsonl`, `incidents.csv`, and `fixed_version.csv` untouched. Unknown partitions or partitions whose decision was not `escalate` exit with an error.

@@ -433,10 +433,6 @@ def main(argv=None):
         from .mcp_server import main as mcp_main
         mcp_main()
         return 0
-    if args.command == "plan":
-        for i, (name, what) in enumerate(STAGES, 1):
-            print(f"{i}. {name}: {what}")
-        return 0
     if args.command == "note":
         import json
         from datetime import datetime, timezone
@@ -469,9 +465,12 @@ def main(argv=None):
             f.write(json.dumps(entry) + "\n")
         print(f"Recorded {args.decision} note for {partition} in {resolutions_path}.")
         return 0
+    if args.command == "plan":
+        for i, (name, what) in enumerate(STAGES, 1):
+            print(f"{i}. {name}: {what}")
+        return 0
     parser.print_help()
     return 0
-
 
 
 if __name__ == "__main__":
