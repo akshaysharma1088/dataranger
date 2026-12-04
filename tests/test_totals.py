@@ -183,3 +183,68 @@ def test_totals_rerun_replaces_an_existing_output_file(tmp_path):
     assert main(["totals", "--facts-file", str(raw), "--out", str(out)]) == 0
     assert out.read_text().splitlines() == ["txn_date,channel,n,amount", "2026-11-01,*,1,1.0", "2026-11-01,card,1,1.0",
                                             "2026-11-02,*,1,2.0", "2026-11-02,card,1,2.0"]
+
+
+def _payments(tmp_path):
+    """A day with a payment loaded twice (wrong copy first) and a second row in the same channel that is
+    off by the same amount in the other direction, so the day's count and sum still match the source."""
+    src = pd.DataFrame({
+        "payment_id": [f"P{i}" for i in range(6)],
+        "customer_id": ["C1"] * 6,
+        "booking_date": ["2026-11-12"] * 6,
+        "channel": ["web"] * 6,
+        "amount": [62.31, 28.20, 10.0, 20.0, 30.0, 40.0],
+    })
+    loaded = src.copy()
+    loaded.loc[1, "amount"] -= 50                       # P1 is short by 50
+    wrong_copy = src.iloc[[0]].assign(amount=112.31)    # P0 arrives twice, the first copy 50 too high
+    loaded = pd.concat([wrong_copy, loaded], ignore_index=True)
+    src.to_csv(tmp_path / "source.csv", index=False)
+    loaded.to_csv(tmp_path / "loaded.csv", index=False)
+    pd.DataFrame({"customer_id": ["C1"]}).to_csv(tmp_path / "customers.csv", index=False)
+    return src, loaded
+
+
+def _patrol(tmp_path, totals_file, out):
+    main(["patrol", "--facts-file", str(tmp_path / "loaded.csv"), "--ref-file", str(tmp_path / "customers.csv"),
+          "--manifest-file", str(totals_file), "--key", "payment_id", "--reference", "customer_id",
+          "--date", "booking_date", "--segment", "channel", "--amount", "amount", "--out", str(out)])
+    return pd.read_csv(out / "incidents.csv")
+
+
+def test_totals_key_adds_a_hash_total_to_the_whole_day_rows_only(tmp_path):
+    _payments(tmp_path)
+    assert main(["totals", "--facts-file", str(tmp_path / "source.csv"), "--out", str(tmp_path / "t.csv"),
+                 "--date", "booking_date", "--segment", "channel", "--amount", "amount", "--key", "payment_id"]) == 0
+    built = pd.read_csv(tmp_path / "t.csv")
+    assert list(built.columns) == ["booking_date", "channel", "n", "amount", "hash_total"]
+    assert built.loc[built["channel"] == "*", "hash_total"].notna().all()
+    assert built.loc[built["channel"] != "*", "hash_total"].isna().all()
+
+
+def test_totals_without_key_is_unchanged(tmp_path):
+    _payments(tmp_path)
+    main(["totals", "--facts-file", str(tmp_path / "source.csv"), "--out", str(tmp_path / "t.csv"),
+          "--date", "booking_date", "--segment", "channel", "--amount", "amount"])
+    assert list(pd.read_csv(tmp_path / "t.csv").columns) == ["booking_date", "channel", "n", "amount"]
+
+
+def test_totals_key_must_be_a_column(tmp_path):
+    _payments(tmp_path)
+    with pytest.raises(SystemExit, match="no_such_key"):
+        main(["totals", "--facts-file", str(tmp_path / "source.csv"), "--out", str(tmp_path / "t.csv"),
+              "--date", "booking_date", "--segment", "channel", "--amount", "amount", "--key", "no_such_key"])
+
+
+def test_errors_that_cancel_in_the_sums_are_caught_by_the_hash_total(tmp_path):
+    # Without a hash total the wrong keep lines up with the source's count and sum and is applied
+    # (the limit this test documents); with one, the day goes to a person.
+    _payments(tmp_path)
+    args = ["--facts-file", str(tmp_path / "source.csv"), "--date", "booking_date", "--segment", "channel",
+            "--amount", "amount"]
+    main(["totals", *args, "--out", str(tmp_path / "plain.csv")])
+    main(["totals", *args, "--key", "payment_id", "--out", str(tmp_path / "hashed.csv")])
+    plain = _patrol(tmp_path, tmp_path / "plain.csv", tmp_path / "rep_plain")
+    hashed = _patrol(tmp_path, tmp_path / "hashed.csv", tmp_path / "rep_hashed")
+    assert list(plain["decision"]) == ["auto-fixed"]
+    assert list(hashed["decision"]) == ["escalate"]
