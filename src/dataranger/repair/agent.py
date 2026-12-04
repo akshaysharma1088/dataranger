@@ -110,7 +110,7 @@ class Monitors:
         for col, base in self.mix.items():
             share = part[col].value_counts(normalize=True)
             for v, p0 in base.items():
-                if p0 > 0 and abs((share.get(v, 0.0) - p0) / np.sqrt(p0 * (1 - p0) / len(part))) >= self.z_mix:
+                if 0 < p0 < 1 and abs((share.get(v, 0.0) - p0) / np.sqrt(p0 * (1 - p0) / len(part))) >= self.z_mix:
                     return False
         return True
 
