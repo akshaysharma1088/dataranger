@@ -152,6 +152,8 @@ def main(argv=None):
     tt.add_argument("--date", default="txn_date", help="partition date column (default: txn_date)")
     tt.add_argument("--segment", default="channel", help="segment column, such as channel (default: channel)")
     tt.add_argument("--amount", default="amount", help="amount column (default: amount)")
+    tt.add_argument("--key", help="primary key column; adds a hash total to each day so errors that cancel in the "
+                                  "sums are still caught (patrol picks it up from the totals)")
     tr = tt.add_argument_group("source: a delivery file's trailer or a sidecar control file (issue #86)")
     tr.add_argument("--from-trailer", metavar="PATH", help="read one control total from this file's trailer line")
     tr.add_argument("--trailer-date", metavar="DATE", help="business date the trailer's total covers (required with --from-trailer)")
@@ -283,7 +285,7 @@ def main(argv=None):
                 if args.facts_file and Path(args.out).resolve() == Path(args.facts_file).resolve():
                     parser.error("totals: --out is the --facts-file; write the totals to another file")
             totals = build(db=args.db, table=args.table, facts_file=args.facts_file,
-                           date=args.date, segment=args.segment, amount=args.amount)
+                           date=args.date, segment=args.segment, amount=args.amount, key=args.key)
             if args.out:
                 write_file(args.out, totals)
             else:

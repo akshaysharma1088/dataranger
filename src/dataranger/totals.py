@@ -150,16 +150,22 @@ def _literal(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
-def control_totals(con: duckdb.DuckDBPyConnection, relation: str, date: str, segment: str, amount: str) -> pd.DataFrame:
+def control_totals(con: duckdb.DuckDBPyConnection, relation: str, date: str, segment: str, amount: str,
+                   key: str | None = None) -> pd.DataFrame:
     """Per-day (segment ``*``) and per-segment rows of ``n`` and ``amount`` for *relation*.
+
+    With *key* (the primary key column), the whole-day row also carries a ``hash_total``: the sum of a
+    stable hash of each row's key and amount. Counts and sums alone cannot tell two errors that cancel
+    inside a day from a correct day; the hash total can, so a fix that only lines up the sums is no
+    longer enough to be applied.
 
     The date column is cast to DATE, so a timestamp counts toward its calendar day. Rows with no date
     can't be placed on a day and raise ValueError. Rows with no segment count toward the day's ``*`` row
     only, because there is no segment to put them under.
     """
     columns = con.execute(f"select * from {relation} limit 0").df().columns.tolist()
-    missing = [f"{name!r} ({flag})" for name, flag in ((date, "--date"), (segment, "--segment"), (amount, "--amount"))
-               if name not in columns]
+    wanted = [(date, "--date"), (segment, "--segment"), (amount, "--amount")] + ([(key, "--key")] if key else [])
+    missing = [f"{name!r} ({flag})" for name, flag in wanted if name not in columns]
     if missing:
         raise ValueError(f"the source table has no column {', '.join(missing)}; columns are: {', '.join(map(str, columns))}")
     d, s, a = _ident(date), _ident(segment), _ident(amount)
@@ -181,15 +187,22 @@ def control_totals(con: duckdb.DuckDBPyConnection, relation: str, date: str, seg
     """).df()
     # pandas reads DATE as a timestamp; keep calendar dates so the written totals stay DATE / YYYY-MM-DD.
     out[date] = pd.to_datetime(out[date]).dt.date
+    if key:
+        from .repair.verify import hash_total
+        rows = con.execute(f"select cast({d} as date) as day, cast({_ident(key)} as varchar) as k, "
+                           f"cast({a} as double) as v from {relation}").df()
+        day_hash = {pd.Timestamp(day).date(): hash_total(g, "k", "v") for day, g in rows.groupby("day")}
+        out["hash_total"] = [day_hash[day] if seg == TOTAL else float("nan") for day, seg in zip(out[date], out[segment])]
     return out
 
 
 def build(*, db: str | None = None, table: str | None = None, facts_file: str | None = None,
-          date: str = "txn_date", segment: str = "channel", amount: str = "amount") -> pd.DataFrame:
+          date: str = "txn_date", segment: str = "channel", amount: str = "amount",
+          key: str | None = None) -> pd.DataFrame:
     """Read the source table (a DuckDB table or a CSV/Parquet file) and return its control totals."""
     con = duckdb.connect(db, read_only=True) if db else duckdb.connect()
     try:
-        return control_totals(con, _relation(con, table if db else None, facts_file), date, segment, amount)
+        return control_totals(con, _relation(con, table if db else None, facts_file), date, segment, amount, key)
     finally:
         con.close()
 

@@ -119,6 +119,8 @@ dataranger totals --facts-file raw_payments.parquet --out control_totals.csv \
 
 `totals` counts each day's rows (a timestamp counts toward its calendar day) and sums the amount, per segment and for the whole day. It stops if a row has no date, or has the segment value `*`. Rows with no segment count only toward the day's `*` row. Running it again replaces the output. `--out-table` is the only way DataRanger writes to your database: it writes only the table you name, replaces an existing table only if that table already has the control-totals columns, and never replaces the `--table` it reads from. The totals are only as independent as the table they come from, so build them upstream of the load you want to check.
 
+Add `--key payment_id` (your primary key column) to also publish a hash total for each day. Counts and sums alone cannot tell two errors that cancel each other inside a day from a correct day: a duplicate that keeps the wrong amount, plus another row that is short by the same amount, still add up to the source's total. The hash total changes when any one row's key or amount differs, so a fix that only lines up the sums is sent to a person instead of being applied. Patrol uses it automatically when it is in the control totals.
+
 For scheduled jobs, add `--json` to either `patrol` command to print one JSON object with
 `incidents`, `auto_fixed`, `no_action`, `escalate`, and the `report` path. Add
 `--fail-on-escalate` to return exit code 2 when any incident needs review, or 0 otherwise.
