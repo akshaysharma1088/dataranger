@@ -177,6 +177,13 @@ def main(argv=None):
                     help="highest share of wrong auto-fixes to allow, between 0 and 1 (default: 0.01)")
     cb.add_argument("--delta", type=probability["delta"], default=0.05,
                     help="chance the guarantee fails, between 0 and 1 (default: 0.05)")
+    nt = sub.add_parser("note", help="record what was checked when resolving an escalated incident")
+    nt.add_argument("--report", default="dataranger-report",
+                    help="report folder containing incidents.csv (default: dataranger-report)")
+    nt.add_argument("--partition", required=True, help="partition date of the escalated incident")
+    nt.add_argument("--checked", required=True, help="what the hold was checked against")
+    nt.add_argument("--decision", required=True, choices=["released", "kept", "fixed-by-hand"],
+                    help="resolution decision (released, kept, or fixed-by-hand)")
     args = parser.parse_args(argv)
     if args.command == "calibrate":
         import json
@@ -430,8 +437,41 @@ def main(argv=None):
         for i, (name, what) in enumerate(STAGES, 1):
             print(f"{i}. {name}: {what}")
         return 0
+    if args.command == "note":
+        import json
+        from datetime import datetime, timezone
+        from pathlib import Path
+        import pandas as pd
+
+        checked = args.checked.strip()
+        if not checked:
+            raise SystemExit("note: --checked must not be empty.")
+        report_dir = Path(args.report)
+        incidents_path = report_dir / "incidents.csv"
+        if not incidents_path.is_file():
+            raise SystemExit(f"note: {incidents_path} does not exist; run patrol or demo first.")
+        incidents = pd.read_csv(incidents_path, dtype=str, keep_default_na=False)
+        partition = args.partition.strip()
+        matches = incidents[incidents["partition"].str.strip() == partition]
+        if matches.empty:
+            raise SystemExit(f"note: unknown partition {partition!r} in {incidents_path}.")
+        if not (matches["decision"].str.strip() == "escalate").any():
+            decisions = ", ".join(sorted(set(matches["decision"].str.strip())))
+            raise SystemExit(f"note: partition {partition!r} was not escalated (decision: {decisions}).")
+        entry = {
+            "partition": partition,
+            "decision": args.decision,
+            "checked": checked,
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+        resolutions_path = report_dir / "resolutions.jsonl"
+        with open(resolutions_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+        print(f"Recorded {args.decision} note for {partition} in {resolutions_path}.")
+        return 0
     parser.print_help()
     return 0
+
 
 
 if __name__ == "__main__":
