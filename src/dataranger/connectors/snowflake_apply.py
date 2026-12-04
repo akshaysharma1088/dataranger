@@ -111,30 +111,29 @@ def _chunks(items: list, size: int = CHUNK):
         yield items[i:i + size]
 
 
-def statements(plan: PartitionPlan, clone: str, mapping, keep_table: str) -> tuple[list[str], list[str]]:
+def statements(plan: PartitionPlan, target: str, mapping, keep_table: str) -> tuple[list[str], list[str]]:
     """(statements to run before the transaction, statements to run inside it) for one day.
 
-    The copies to keep are set aside first, in a scratch table next to the clone, because Snowflake
-    commits an open transaction on any CREATE. Every statement names the clone or the scratch table,
-    never the table that was patrolled.
+    The copies to keep are set aside first, in a scratch table next to `target`, because Snowflake
+    commits an open transaction on any CREATE. Every statement names `target` or the scratch table.
     """
     k, a, d = sql.column(mapping.key), sql.column(mapping.amount), sql.column(mapping.date, "date column")
     day = f"{d} = {_lit(plan.day)}"
     before, inside = [], []
     for part in _chunks(plan.delete_keys):
-        inside.append(f"delete from {clone} where {day} and {k} in ({', '.join(_lit(x) for x in part)})")
+        inside.append(f"delete from {target} where {day} and {k} in ({', '.join(_lit(x) for x in part)})")
     if plan.keep_copies:
-        before.append(f"create or replace table {keep_table} as select * from {clone} where 1 = 0")
+        before.append(f"create or replace table {keep_table} as select * from {target} where 1 = 0")
         for part in _chunks(plan.keep_copies):
             pairs = ", ".join(f"({_lit(key)}, {_lit(amt)})" for key, amt in part)
-            before.append(f"insert into {keep_table} select distinct * from {clone} where {day} and ({k}, {a}) in ({pairs})")
+            before.append(f"insert into {keep_table} select distinct * from {target} where {day} and ({k}, {a}) in ({pairs})")
         for part in _chunks([key for key, _ in plan.keep_copies]):
-            inside.append(f"delete from {clone} where {day} and {k} in ({', '.join(_lit(x) for x in part)})")
-        inside.append(f"insert into {clone} select * from {keep_table}")
+            inside.append(f"delete from {target} where {day} and {k} in ({', '.join(_lit(x) for x in part)})")
+        inside.append(f"insert into {target} select * from {keep_table}")
     for part in _chunks(plan.set_amounts):
         values = ", ".join(f"({_lit(key)}, {_lit(amt)})" for key, amt in part)
-        inside.append(f"update {clone} set {a} = v.new_amount from (values {values}) as v (fix_key, new_amount) "
-                      f"where {clone}.{k} = v.fix_key and {clone}.{day}")
+        inside.append(f"update {target} set {a} = v.new_amount from (values {values}) as v (fix_key, new_amount) "
+                      f"where {target}.{k} = v.fix_key and {target}.{day}")
     return before, inside
 
 
