@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **`totals` can write the extra control measures** (#104). `dataranger totals --extras min_max` adds `min_amount` and `max_amount`, `--distinct COLUMN` (repeatable) adds `distinct_<column>`, and `--extras hash_total` is the same as passing `--key`, which already added `hash_total`. They go on the whole-day (`*`) row, the columns `patrol` already reads, so a swap of two amounts, a sum that cancels out or an overwritten ID is reported without publishing the columns by hand. Without the flags the output is unchanged.
+
 ## 0.9.0 (2026-11-30)
 
 A team's own runbooks shown next to each incident, a playbook of rules for when a proven fix must still go to a person, a Snowflake clone that keeps the table's grants, and a documentation site.
