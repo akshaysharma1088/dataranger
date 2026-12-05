@@ -15,7 +15,7 @@ To run it on a schedule, see the [GitHub Actions example](https://github.com/aks
 Run a patrol in CI, after a load or on a schedule. The action writes the result to the job summary, uploads the report, and fails the job when an incident needs a person.
 
 ```yaml
-- uses: akshaysharma1088/dataranger@v0.9.0
+- uses: akshaysharma1088/dataranger@v0.9.1
   with:
     snowflake: "true"
     table: ANALYTICS.GOLD.PAYMENTS
@@ -35,7 +35,7 @@ Run a patrol in CI, after a load or on a schedule. The action writes the result 
 After `dbt build`, one line is enough when the mapping is in the model's `meta` block:
 
 ```yaml
-- uses: akshaysharma1088/dataranger@v0.9.0
+- uses: akshaysharma1088/dataranger@v0.9.1
   with:
     dbt-model: fct_payments
 ```
