@@ -221,8 +221,12 @@ def _literal(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
+EXTRAS = ("hash_total", "min_max")
+
+
 def control_totals(con: duckdb.DuckDBPyConnection, relation: str, date: str, segment: str, amount: str,
-                   key: str | None = None) -> pd.DataFrame:
+                   key: str | None = None, min_max: bool = False,
+                   distinct: tuple[str, ...] | list[str] = ()) -> pd.DataFrame:
     """Per-day (segment ``*``) and per-segment rows of ``n`` and ``amount`` for *relation*.
 
     With *key* (the primary key column), the whole-day row also carries a ``hash_total``: the sum of a
@@ -231,11 +235,17 @@ def control_totals(con: duckdb.DuckDBPyConnection, relation: str, date: str, seg
     longer enough to be applied.
 
     The date column is cast to DATE, so a timestamp counts toward its calendar day. Rows with no date
-    can't be placed on a day and raise ValueError. Rows with no segment count toward the day's ``*`` row
+    can't be placed on a day and raise ValueError.
+
+    Two more optional measures go on the whole-day row, the ones `patrol` reads when the control totals
+    carry them: *min_max* adds ``min_amount`` and ``max_amount`` (the smallest and largest amount of the
+    day), and each column in *distinct* adds ``distinct_<column>`` (its distinct count for the day). Without
+    them the output is exactly as before. Rows with no segment count toward the day's ``*`` row
     only, because there is no segment to put them under.
     """
     columns = con.execute(f"select * from {relation} limit 0").df().columns.tolist()
-    wanted = [(date, "--date"), (segment, "--segment"), (amount, "--amount")] + ([(key, "--key")] if key else [])
+    wanted = [(date, "--date"), (segment, "--segment"), (amount, "--amount")] + ([(key, "--key")] if key else []) \
+        + [(name, "--distinct") for name in distinct]
     missing = [f"{name!r} ({flag})" for name, flag in wanted if name not in columns]
     if missing:
         raise ValueError(f"the source table has no column {', '.join(missing)}; columns are: {', '.join(map(str, columns))}")
@@ -264,16 +274,27 @@ def control_totals(con: duckdb.DuckDBPyConnection, relation: str, date: str, seg
                            f"cast({a} as double) as v from {relation}").df()
         day_hash = {pd.Timestamp(day).date(): hash_total(g, "k", "v") for day, g in rows.groupby("day")}
         out["hash_total"] = [day_hash[day] if seg == TOTAL else float("nan") for day, seg in zip(out[date], out[segment])]
+    if min_max or distinct:
+        measures = ["min(cast({a} as double)) as min_amount, max(cast({a} as double)) as max_amount".format(a=a)] if min_max else []
+        measures += [f"count(distinct {_ident(name)}) as {_ident('distinct_' + name)}" for name in distinct]
+        per_day = con.execute(f"select cast({d} as date) as day, {', '.join(measures)} from {relation} group by 1").df()
+        per_day["day"] = pd.to_datetime(per_day["day"]).dt.date
+        per_day = per_day.set_index("day")
+        for column in per_day.columns:
+            out[column] = [float(per_day.at[day, column]) if seg == TOTAL else float("nan")
+                           for day, seg in zip(out[date], out[segment])]
     return out
 
 
 def build(*, db: str | None = None, table: str | None = None, facts_file: str | None = None,
           date: str = "txn_date", segment: str = "channel", amount: str = "amount",
-          key: str | None = None) -> pd.DataFrame:
+          key: str | None = None, min_max: bool = False,
+          distinct: tuple[str, ...] | list[str] = ()) -> pd.DataFrame:
     """Read the source table (a DuckDB table or a CSV/Parquet file) and return its control totals."""
     con = duckdb.connect(db, read_only=True) if db else duckdb.connect()
     try:
-        return control_totals(con, _relation(con, table if db else None, facts_file), date, segment, amount, key)
+        return control_totals(con, _relation(con, table if db else None, facts_file), date, segment, amount, key,
+                              min_max, distinct)
     finally:
         con.close()
 

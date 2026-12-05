@@ -248,3 +248,126 @@ def test_errors_that_cancel_in_the_sums_are_caught_by_the_hash_total(tmp_path):
     hashed = _patrol(tmp_path, tmp_path / "hashed.csv", tmp_path / "rep_hashed")
     assert list(plain["decision"]) == ["auto-fixed"]
     assert list(hashed["decision"]) == ["escalate"]
+
+
+# More control measures on the whole-day rows: --extras and --distinct (#104)
+
+def _six_payments(tmp_path):
+    src = pd.DataFrame({
+        "payment_id": [f"P{i}" for i in range(6)],
+        "customer_id": ["C1", "C2", "C3", "C4", "C5", "C6"],
+        "booking_date": ["2026-11-12"] * 6,
+        "channel": ["web"] * 6,
+        "amount": [62.31, 28.20, 10.0, 20.0, 30.0, 40.0],
+    })
+    src.to_csv(tmp_path / "source.csv", index=False)
+    pd.DataFrame({"customer_id": src["customer_id"]}).to_csv(tmp_path / "customers.csv", index=False)
+    return src
+
+
+_BASE = ["--date", "booking_date", "--segment", "channel", "--amount", "amount"]
+
+
+def _totals(tmp_path, name, *flags):
+    assert main(["totals", "--facts-file", str(tmp_path / "source.csv"), *_BASE, *flags, "--out", str(tmp_path / name)]) == 0
+    return pd.read_csv(tmp_path / name)
+
+
+def _patrol_loaded(tmp_path, loaded, totals_name):
+    loaded.to_csv(tmp_path / "loaded.csv", index=False)
+    out = tmp_path / ("rep_" + totals_name.removesuffix(".csv"))
+    main(["patrol", "--facts-file", str(tmp_path / "loaded.csv"), "--ref-file", str(tmp_path / "customers.csv"),
+          "--manifest-file", str(tmp_path / totals_name), "--key", "payment_id", "--reference", "customer_id",
+          "--date", "booking_date", "--segment", "channel", "--amount", "amount", "--out", str(out)])
+    return pd.read_csv(out / "incidents.csv")
+
+
+def test_totals_extras_and_distinct_write_the_measures_on_the_whole_day_row(tmp_path):
+    from dataranger.repair.verify import hash_total
+    src = _six_payments(tmp_path)
+    built = _totals(tmp_path, "t.csv", "--key", "payment_id", "--extras", "hash_total,min_max", "--distinct", "customer_id")
+    assert list(built.columns) == ["booking_date", "channel", "n", "amount", "hash_total", "min_amount", "max_amount",
+                                   "distinct_customer_id"]
+    day, segment = built[built["channel"] == "*"].iloc[0], built[built["channel"] == "web"].iloc[0]
+    assert day["hash_total"] == hash_total(src, "payment_id", "amount")
+    assert (day["min_amount"], day["max_amount"], day["distinct_customer_id"]) == (10.0, 62.31, 6)
+    assert segment[["hash_total", "min_amount", "max_amount", "distinct_customer_id"]].isna().all()
+
+
+def test_totals_extras_can_be_chosen_one_at_a_time(tmp_path):
+    _six_payments(tmp_path)
+    assert list(_totals(tmp_path, "a.csv", "--extras", "min_max").columns) == \
+        ["booking_date", "channel", "n", "amount", "min_amount", "max_amount"]
+    assert list(_totals(tmp_path, "b.csv", "--distinct", "customer_id", "--distinct", "channel").columns) == \
+        ["booking_date", "channel", "n", "amount", "distinct_customer_id", "distinct_channel"]
+    assert list(_totals(tmp_path, "c.csv", "--key", "payment_id").columns) == \
+        ["booking_date", "channel", "n", "amount", "hash_total"]
+    assert list(_totals(tmp_path, "d.csv").columns) == ["booking_date", "channel", "n", "amount"]
+
+
+def test_totals_extras_group_per_day(tmp_path):
+    src = _six_payments(tmp_path)
+    second = src.assign(booking_date="2026-11-13", amount=src["amount"] + 1, customer_id="C9")
+    pd.concat([src, second]).to_csv(tmp_path / "source.csv", index=False)
+    built = _totals(tmp_path, "t.csv", "--extras", "min_max", "--distinct", "customer_id")
+    days = built[built["channel"] == "*"].set_index("booking_date")
+    assert days.loc["2026-11-12", ["min_amount", "max_amount", "distinct_customer_id"]].tolist() == [10.0, 62.31, 6]
+    assert days.loc["2026-11-13", ["min_amount", "max_amount", "distinct_customer_id"]].tolist() == [11.0, 63.31, 1]
+
+
+def test_totals_extras_errors_are_one_line_messages(tmp_path, capsys):
+    _six_payments(tmp_path)
+    args = ["totals", "--facts-file", str(tmp_path / "source.csv"), *_BASE, "--out", str(tmp_path / "t.csv")]
+    with pytest.raises(SystemExit) as e:
+        main([*args, "--extras", "hash_total"])
+    assert e.value.code == 2
+    with pytest.raises(SystemExit) as e:
+        main([*args, "--extras", "median"])
+    assert e.value.code == 2
+    err = capsys.readouterr().err
+    assert "--extras hash_total needs --key" in err
+    assert "--extras median: expected hash_total or min_max" in err
+    with pytest.raises(SystemExit, match="no_such_column"):
+        main([*args, "--distinct", "no_such_column"])
+    assert not (tmp_path / "t.csv").exists()
+
+
+def test_totals_extras_are_not_for_trailer_totals(tmp_path, capsys):
+    f = tmp_path / "payments.ctl"
+    f.write_text("2,35.50\n")
+    with pytest.raises(SystemExit) as e:
+        main(["totals", "--from-trailer", str(f), "--trailer-date", "2026-11-01", "--extras", "min_max",
+              "--out", str(tmp_path / "t.csv")])
+    assert e.value.code == 2
+    assert "not --from-trailer" in capsys.readouterr().err
+
+
+def test_a_swap_of_two_amounts_is_reported_with_the_extras_and_missed_without(tmp_path):
+    src = _six_payments(tmp_path)
+    loaded = src.copy()
+    loaded.loc[[2, 3], "amount"] = [20.0, 10.0]      # two amounts swapped: the count and the sum do not move
+    _totals(tmp_path, "plain.csv")
+    _totals(tmp_path, "rich.csv", "--key", "payment_id", "--extras", "hash_total,min_max", "--distinct", "customer_id")
+    assert _patrol_loaded(tmp_path, loaded, "plain.csv").empty
+    rich = _patrol_loaded(tmp_path, loaded, "rich.csv")
+    assert list(rich["partition"]) == ["2026-11-12"] and list(rich["decision"]) == ["escalate"]
+
+
+def test_min_max_alone_reports_amounts_that_cancel_in_the_sum(tmp_path):
+    src = _six_payments(tmp_path)
+    loaded = src.copy()
+    loaded.loc[[0, 1], "amount"] = [12.31, 78.20]    # -50 and +50: same count, same sum, a new maximum
+    _totals(tmp_path, "plain.csv")
+    _totals(tmp_path, "minmax.csv", "--extras", "min_max")
+    assert _patrol_loaded(tmp_path, loaded, "plain.csv").empty
+    assert list(_patrol_loaded(tmp_path, loaded, "minmax.csv")["decision"]) == ["escalate"]
+
+
+def test_distinct_alone_reports_a_customer_id_that_was_overwritten(tmp_path):
+    src = _six_payments(tmp_path)
+    loaded = src.copy()
+    loaded.loc[1, "customer_id"] = "C1"              # same count, same sum, one customer fewer
+    _totals(tmp_path, "plain.csv")
+    _totals(tmp_path, "distinct.csv", "--distinct", "customer_id")
+    assert _patrol_loaded(tmp_path, loaded, "plain.csv").empty
+    assert list(_patrol_loaded(tmp_path, loaded, "distinct.csv")["decision"]) == ["escalate"]

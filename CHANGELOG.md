@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **One control total per file, from a glob** (#106). `dataranger totals --from-trailer "landing/payments_*.csv" --trailer-date-pattern "payments_{date:%Y%m%d}.csv"` reads each file's trailer and takes its business date from the file name, writing one row per file. Two files for the same date and segment, a name that doesn't fit the pattern, or a file with no readable trailer stops the run with the file named and nothing written. A single path with `--trailer-date` works as before. `examples/trailers` builds a three-day file with one command.
+- **`totals` can write the extra control measures** (#104). `dataranger totals --extras min_max` adds `min_amount` and `max_amount`, `--distinct COLUMN` (repeatable) adds `distinct_<column>`, and `--extras hash_total` is the same as passing `--key`, which already added `hash_total`. They go on the whole-day (`*`) row, the columns `patrol` already reads, so a swap of two amounts, a sum that cancels out or an overwritten ID is reported without publishing the columns by hand. Without the flags the output is unchanged.
 
 ## 0.9.0 (2026-11-30)
 

@@ -154,6 +154,11 @@ def main(argv=None):
     tt.add_argument("--amount", default="amount", help="amount column (default: amount)")
     tt.add_argument("--key", help="primary key column; adds a hash total to each day so errors that cancel in the "
                                   "sums are still caught (patrol picks it up from the totals)")
+    tt.add_argument("--extras", metavar="LIST", help="more control measures on each whole-day row, comma-separated: "
+                    "hash_total (needs --key; --key alone adds it too) and min_max (min_amount and max_amount)")
+    tt.add_argument("--distinct", metavar="COLUMN", action="append", default=[],
+                    help="add distinct_<COLUMN>, the day's distinct count of this column, to each whole-day row "
+                         "(repeat for more columns)")
     tr = tt.add_argument_group("source: a delivery file's trailer or a sidecar control file (issue #86)")
     tr.add_argument("--from-trailer", metavar="PATH", help="read one control total from this file's trailer line; a glob such as \"landing/payments_*.csv\" reads one per file (needs --trailer-date-pattern)")
     tr.add_argument("--trailer-date", metavar="DATE", help="business date the trailer's total covers (this or --trailer-date-pattern is required with --from-trailer)")
@@ -238,6 +243,8 @@ def main(argv=None):
                 control_totals_from_trailers, read_totals_file
             if args.db or args.table or args.facts_file:
                 parser.error("totals: --from-trailer is its own source; don't also give --db/--table or --facts-file")
+            if args.extras or args.distinct:
+                parser.error("totals: --extras and --distinct are for totals built from a table or file, not --from-trailer")
             if args.trailer_date and args.trailer_date_pattern:
                 parser.error("totals: give --trailer-date or --trailer-date-pattern, not both")
             if not args.trailer_date and not args.trailer_date_pattern:
@@ -277,6 +284,13 @@ def main(argv=None):
                   f"{args.from_trailer} and written to "
                   f"{args.out or args.out_table}. Use them with patrol's --manifest-{'file' if args.out else 'table'}.")
             return 0
+        from .totals import EXTRAS
+        extras = [e.strip() for e in (args.extras or "").split(",") if e.strip()]
+        unknown = [e for e in extras if e not in EXTRAS]
+        if unknown:
+            parser.error(f"totals: --extras {', '.join(unknown)}: expected {' or '.join(EXTRAS)}")
+        if "hash_total" in extras and not args.key:
+            parser.error("totals: --extras hash_total needs --key, the primary key column to hash")
         if bool(args.db) == bool(args.facts_file):
             parser.error("totals: give --db with --table, or --facts-file, or --from-trailer")
         if args.db and not args.table:
@@ -293,7 +307,8 @@ def main(argv=None):
                 if args.facts_file and Path(args.out).resolve() == Path(args.facts_file).resolve():
                     parser.error("totals: --out is the --facts-file; write the totals to another file")
             totals = build(db=args.db, table=args.table, facts_file=args.facts_file,
-                           date=args.date, segment=args.segment, amount=args.amount, key=args.key)
+                           date=args.date, segment=args.segment, amount=args.amount, key=args.key,
+                           min_max="min_max" in extras, distinct=args.distinct)
             if args.out:
                 write_file(args.out, totals)
             else:
