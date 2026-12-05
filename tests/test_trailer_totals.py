@@ -171,3 +171,130 @@ def test_examples_trailers_fixed_width_fixture(tmp_path):
     assert rc == 0
     built = pd.read_csv(out)
     assert built.iloc[0]["n"] == 2 and built.iloc[0]["amount"] == 35.5
+
+
+# One control-total row per file: --from-trailer with a glob and --trailer-date-pattern (#106)
+
+TRAILER_ARGS = ["--trailer-record-type-field", "0", "--trailer-record-type-value", "TRL",
+                "--trailer-count-field", "1", "--trailer-amount-field", "2"]
+PATTERN = "payments_{date:%Y%m%d}.csv"
+
+
+def _daily_files(folder):
+    for name, rows, amount in [("payments_20261101.csv", 2, "35.50"), ("payments_20261102.csv", 3, "25.25"),
+                               ("payments_20261103.csv", 1, "40.00")]:
+        (folder / name).write_text("DET,1,P001,1.00\n" + f"TRL,{rows},{amount}\n")
+
+
+def test_date_from_filename_reads_the_date_in_the_name():
+    from dataranger.totals import date_from_filename
+    assert date_from_filename("landing/payments_20261102.csv", PATTERN) == date(2026, 11, 2)
+    assert date_from_filename("p-2026-11-03.csv", "p-{date:%Y-%m-%d}.csv") == date(2026, 11, 3)
+    assert date_from_filename("a_261104.csv", "a_{date:%y%m%d}.csv") == date(2026, 11, 4)
+
+
+def test_date_from_filename_errors_name_the_problem():
+    from dataranger.totals import date_from_filename
+    with pytest.raises(ValueError, match="does not fit"):
+        date_from_filename("orders_20261101.csv", PATTERN)
+    with pytest.raises(ValueError, match="not a real date"):
+        date_from_filename("payments_20261301.csv", PATTERN)
+    with pytest.raises(ValueError, match="exactly one"):
+        date_from_filename("payments.csv", "payments.csv")
+    with pytest.raises(ValueError, match="not supported"):
+        date_from_filename("p_1.csv", "p_{date:%j}.csv")
+
+
+def test_control_totals_from_trailers_builds_one_row_per_file(tmp_path):
+    from dataranger.totals import control_totals_from_trailers
+    _daily_files(tmp_path)
+    fmt = TrailerFormat(count_field=1, amount_field=2, record_type_field=0, record_type_value="TRL")
+    totals = control_totals_from_trailers(str(tmp_path / "payments_*.csv"), fmt, date_pattern=PATTERN)
+    assert totals.to_dict("records") == [
+        {"txn_date": date(2026, 11, 1), "channel": "*", "n": 2, "amount": 35.50},
+        {"txn_date": date(2026, 11, 2), "channel": "*", "n": 3, "amount": 25.25},
+        {"txn_date": date(2026, 11, 3), "channel": "*", "n": 1, "amount": 40.00},
+    ]
+
+
+def test_a_single_path_without_a_pattern_still_reads_one_row(tmp_path):
+    from dataranger.totals import control_totals_from_trailers
+    f = tmp_path / "payments.ctl"
+    f.write_text("2,35.50\n")
+    fmt = TrailerFormat(count_field=0, amount_field=1)
+    totals = control_totals_from_trailers(str(f), fmt, date="2026-11-01")
+    assert totals.to_dict("records") == [{"txn_date": date(2026, 11, 1), "channel": "*", "n": 2, "amount": 35.50}]
+
+
+def test_a_glob_that_matches_nothing_is_an_error(tmp_path):
+    from dataranger.totals import control_totals_from_trailers
+    with pytest.raises(ValueError, match="no file matches"):
+        control_totals_from_trailers(str(tmp_path / "nothing_*.csv"), TrailerFormat(count_field=0, amount_field=1),
+                                     date_pattern=PATTERN)
+
+
+def test_two_files_for_the_same_date_and_segment_name_both(tmp_path):
+    from dataranger.totals import control_totals_from_trailers
+    for folder in ("landing_a", "landing_b"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "payments_20261101.csv").write_text("TRL,2,35.50\n")
+    fmt = TrailerFormat(count_field=1, amount_field=2)
+    with pytest.raises(ValueError, match=r"landing_a.payments_20261101\.csv and .*landing_b.payments_20261101\.csv.*2026-11-01"):
+        control_totals_from_trailers(str(tmp_path / "landing_*" / "payments_*.csv"), fmt, date_pattern=PATTERN)
+
+
+def test_cli_totals_from_trailer_glob_writes_one_row_per_file(tmp_path, capsys):
+    _daily_files(tmp_path)
+    out = tmp_path / "control_totals.csv"
+    assert main(["totals", "--from-trailer", str(tmp_path / "payments_*.csv"), "--trailer-date-pattern", PATTERN,
+                 *TRAILER_ARGS, "--out", str(out)]) == 0
+    built = pd.read_csv(out)
+    assert built["txn_date"].tolist() == ["2026-11-01", "2026-11-02", "2026-11-03"]
+    assert built["n"].tolist() == [2, 3, 1]
+    assert "3 control-total row(s) read from the trailers of" in capsys.readouterr().out
+
+
+def test_cli_totals_from_trailer_glob_stops_on_a_file_without_a_trailer_and_writes_nothing(tmp_path):
+    _daily_files(tmp_path)
+    (tmp_path / "payments_20261102.csv").write_text("\n")
+    out = tmp_path / "control_totals.csv"
+    with pytest.raises(SystemExit) as e:
+        main(["totals", "--from-trailer", str(tmp_path / "payments_*.csv"), "--trailer-date-pattern", PATTERN,
+              *TRAILER_ARGS, "--out", str(out)])
+    assert "payments_20261102.csv" in str(e.value)
+    assert not out.exists()
+
+
+def test_cli_totals_from_trailer_glob_needs_the_date_pattern(tmp_path, capsys):
+    _daily_files(tmp_path)
+    for extra in (["--trailer-date", "2026-11-01"], []):
+        with pytest.raises(SystemExit) as e:
+            main(["totals", "--from-trailer", str(tmp_path / "payments_*.csv"), *extra, *TRAILER_ARGS,
+                  "--out", str(tmp_path / "t.csv")])
+        assert e.value.code == 2
+    err = capsys.readouterr().err
+    assert "glob needs --trailer-date-pattern" in err
+    assert "--from-trailer needs --trailer-date" in err
+
+
+def test_cli_totals_from_trailer_date_and_pattern_are_exclusive(tmp_path, capsys):
+    f = tmp_path / "payments_20261101.csv"
+    f.write_text("TRL,2,35.50\n")
+    with pytest.raises(SystemExit) as e:
+        main(["totals", "--from-trailer", str(f), "--trailer-date", "2026-11-01", "--trailer-date-pattern", PATTERN,
+              "--trailer-count-field", "1", "--trailer-amount-field", "2", "--out", str(tmp_path / "t.csv")])
+    assert e.value.code == 2
+    assert "not both" in capsys.readouterr().err
+
+
+def test_examples_trailers_three_day_glob(tmp_path):
+    out = tmp_path / "control_totals.csv"
+    root = Path(__file__).resolve().parents[1] / "examples" / "trailers"
+    assert main(["totals", "--from-trailer", str(root / "payments_*.csv"), "--trailer-date-pattern", PATTERN,
+                 *TRAILER_ARGS, "--out", str(out)]) == 0
+    built = pd.read_csv(out)
+    assert built.to_dict("records") == [
+        {"txn_date": "2026-11-01", "channel": "*", "n": 2, "amount": 35.5},
+        {"txn_date": "2026-11-02", "channel": "*", "n": 3, "amount": 25.25},
+        {"txn_date": "2026-11-03", "channel": "*", "n": 1, "amount": 40.0},
+    ]

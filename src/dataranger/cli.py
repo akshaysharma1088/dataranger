@@ -155,8 +155,10 @@ def main(argv=None):
     tt.add_argument("--key", help="primary key column; adds a hash total to each day so errors that cancel in the "
                                   "sums are still caught (patrol picks it up from the totals)")
     tr = tt.add_argument_group("source: a delivery file's trailer or a sidecar control file (issue #86)")
-    tr.add_argument("--from-trailer", metavar="PATH", help="read one control total from this file's trailer line")
-    tr.add_argument("--trailer-date", metavar="DATE", help="business date the trailer's total covers (required with --from-trailer)")
+    tr.add_argument("--from-trailer", metavar="PATH", help="read one control total from this file's trailer line; a glob such as \"landing/payments_*.csv\" reads one per file (needs --trailer-date-pattern)")
+    tr.add_argument("--trailer-date", metavar="DATE", help="business date the trailer's total covers (this or --trailer-date-pattern is required with --from-trailer)")
+    tr.add_argument("--trailer-date-pattern", metavar="PATTERN",
+                    help="take the business date from each file name, e.g. 'payments_{date:%%Y%%m%%d}.csv' (formats: %%Y %%y %%m %%d)")
     tr.add_argument("--trailer-segment", default="*", help="segment the trailer's total covers (default: '*', the whole day)")
     tr.add_argument("--trailer-count-field", metavar="FIELD", default="0",
                     help="which field holds the row count: a 0-based delimited field index, or start:end for fixed-width (default: 0)")
@@ -233,11 +235,15 @@ def main(argv=None):
             import pandas as pd
 
             from .totals import TrailerFormat, _parse_field_spec, compare_trailer_to_computed, \
-                control_totals_from_trailer, read_totals_file
+                control_totals_from_trailers, read_totals_file
             if args.db or args.table or args.facts_file:
                 parser.error("totals: --from-trailer is its own source; don't also give --db/--table or --facts-file")
-            if not args.trailer_date:
-                parser.error("totals: --from-trailer needs --trailer-date")
+            if args.trailer_date and args.trailer_date_pattern:
+                parser.error("totals: give --trailer-date or --trailer-date-pattern, not both")
+            if not args.trailer_date and not args.trailer_date_pattern:
+                parser.error("totals: --from-trailer needs --trailer-date (or --trailer-date-pattern)")
+            if args.trailer_date and any(c in args.from_trailer for c in "*?["):
+                parser.error("totals: a --from-trailer glob needs --trailer-date-pattern; --trailer-date would put every file on one day")
             if bool(args.out) == bool(args.out_table):
                 parser.error("totals: give --out PATH or --out-table NAME")
             if args.out_table and not args.db:
@@ -253,7 +259,8 @@ def main(argv=None):
                     delimiter=args.trailer_delimiter,
                     record_type_field=_parse_field_spec(args.trailer_record_type_field) if args.trailer_record_type_field else None,
                     record_type_value=args.trailer_record_type_value)
-                totals = control_totals_from_trailer(args.from_trailer, fmt, args.trailer_date, args.trailer_segment)
+                totals = control_totals_from_trailers(args.from_trailer, fmt, args.trailer_date,
+                                                      args.trailer_date_pattern, args.trailer_segment)
                 if args.compare_to:
                     computed = read_totals_file(args.compare_to)
                     disagree = compare_trailer_to_computed(totals, computed)
@@ -266,7 +273,8 @@ def main(argv=None):
                     write_table(args.db, args.out_table, totals)
             except (ValueError, duckdb_error()) as e:
                 raise SystemExit(f"totals: {e}") from None
-            print(f"{len(totals)} control-total row(s) read from the trailer of {args.from_trailer} and written to "
+            print(f"{len(totals)} control-total row(s) read from the trailer{'s' if len(totals) > 1 else ''} of "
+                  f"{args.from_trailer} and written to "
                   f"{args.out or args.out_table}. Use them with patrol's --manifest-{'file' if args.out else 'table'}.")
             return 0
         if bool(args.db) == bool(args.facts_file):

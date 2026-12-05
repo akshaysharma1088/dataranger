@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **One control total per file, from a glob** (#106). `dataranger totals --from-trailer "landing/payments_*.csv" --trailer-date-pattern "payments_{date:%Y%m%d}.csv"` reads each file's trailer and takes its business date from the file name, writing one row per file. Two files for the same date and segment, a name that doesn't fit the pattern, or a file with no readable trailer stops the run with the file named and nothing written. A single path with `--trailer-date` works as before. `examples/trailers` builds a three-day file with one command.
+
 ## 0.9.0 (2026-11-30)
 
 A team's own runbooks shown next to each incident, a playbook of rules for when a proven fix must still go to a person, a Snowflake clone that keeps the table's grants, and a documentation site.
