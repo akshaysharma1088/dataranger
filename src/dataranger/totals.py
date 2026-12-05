@@ -7,8 +7,11 @@ layout from the source table itself, for teams that don't keep such a table yet 
 upstream flat files, from the delivery's own trailer record or a sidecar control file, which is
 stronger evidence because the sender wrote it (issue #86).
 """
+import glob as _glob
+import re
 from dataclasses import dataclass
 from datetime import date as _date
+from datetime import datetime
 from pathlib import Path
 
 import duckdb
@@ -96,6 +99,74 @@ def control_totals_from_trailer(path: str, fmt: TrailerFormat, date: "_date | st
     """
     n, amount = read_trailer(path, fmt, encoding)
     return pd.DataFrame([{"txn_date": pd.Timestamp(date).date(), "channel": segment, "n": n, "amount": float(amount)}])
+
+
+_GLOB_CHARS = re.compile(r"[*?\[]")
+_DATE_PLACEHOLDER = re.compile(r"\{date:([^}]+)\}")
+_DATE_DIRECTIVES = {"Y": r"\d{4}", "y": r"\d{2}", "m": r"\d{2}", "d": r"\d{2}"}
+
+
+def expand_trailer_paths(spec: str) -> list[str]:
+    """The files a ``--from-trailer`` value names: the path itself, or, when it has glob characters
+    (``*``, ``?``, ``[``), every match in name order. A glob that matches nothing raises ValueError."""
+    if not _GLOB_CHARS.search(spec):
+        return [spec]
+    paths = sorted(p for p in _glob.glob(spec) if Path(p).is_file())
+    if not paths:
+        raise ValueError(f"no file matches {spec!r}")
+    return paths
+
+
+def date_from_filename(path: str, pattern: str) -> _date:
+    """The business date in a file's name. *pattern* is the whole file name with one ``{date:FORMAT}``
+    placeholder, for example ``payments_{date:%Y%m%d}.csv``; FORMAT uses ``%Y``, ``%y``, ``%m`` and
+    ``%d``, with any other text taken literally. Raises ValueError if the name doesn't fit."""
+    match = _DATE_PLACEHOLDER.search(pattern)
+    if not match or len(_DATE_PLACEHOLDER.findall(pattern)) != 1:
+        raise ValueError(f"--trailer-date-pattern {pattern!r} needs exactly one {{date:FORMAT}} placeholder, "
+                         "for example payments_{date:%Y%m%d}.csv")
+    fmt = match.group(1)
+    regex, directives = "", ""
+    for token in re.split(r"(%.)", fmt):
+        if token.startswith("%") and len(token) == 2:
+            if token[1] not in _DATE_DIRECTIVES:
+                raise ValueError(f"--trailer-date-pattern: {token!r} is not supported; use %Y, %y, %m and %d")
+            regex += f"({_DATE_DIRECTIVES[token[1]]})"
+            directives += token
+        else:
+            regex += re.escape(token)
+    whole = re.escape(pattern[:match.start()]) + regex + re.escape(pattern[match.end():])
+    name = Path(path).name
+    found = re.fullmatch(whole, name)
+    if not found:
+        raise ValueError(f"{name} does not fit --trailer-date-pattern {pattern!r}")
+    try:
+        return datetime.strptime("".join(found.groups()), directives).date()
+    except ValueError:
+        raise ValueError(f"{name}: the date in the file name is not a real date") from None
+
+
+def control_totals_from_trailers(spec: str, fmt: TrailerFormat, date: "_date | str | None" = None,
+                                 date_pattern: str | None = None, segment: str = TOTAL,
+                                 encoding: str = "utf-8") -> pd.DataFrame:
+    """Control-total rows (date, segment, n, amount), one per file *spec* names.
+
+    *spec* is a file or a glob. The business date is *date* for every file, or, with *date_pattern*,
+    read from each file name (see `date_from_filename`). Two files for the same date and segment, or a
+    file whose trailer can't be read, raise ValueError naming the file(s); nothing is returned then.
+    """
+    paths = expand_trailer_paths(spec)
+    seen: dict[tuple, str] = {}
+    frames = []
+    for path in paths:
+        day = date_from_filename(path, date_pattern) if date_pattern else date
+        frame = control_totals_from_trailer(path, fmt, day, segment, encoding)
+        key = (frame.iloc[0]["txn_date"], frame.iloc[0]["channel"])
+        if key in seen:
+            raise ValueError(f"{seen[key]} and {path} are both for {key[0]}, segment {key[1]!r}")
+        seen[key] = path
+        frames.append(frame)
+    return pd.concat(frames, ignore_index=True)
 
 
 def read_totals_file(path: str) -> pd.DataFrame:
