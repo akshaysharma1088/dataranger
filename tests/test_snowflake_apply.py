@@ -1,4 +1,5 @@
 """Writing a proven fix to a clone (issue #97). Snowflake is stood in for by DuckDB, as in test_connectors."""
+import re
 from datetime import date
 
 import duckdb
@@ -33,7 +34,12 @@ class Cursor:
     def execute(self, query):
         self.fake.queries.append(query)
         if self.fake.fail_on and self.fake.fail_on in query:
-            raise RuntimeError("002003 (42S02): SQL compilation error\nmore detail")
+            self.fake.matches += 1
+            if self.fake.fail_nth is None or self.fake.matches == self.fake.fail_nth:  # raised before running, so a transaction stays open, as in Snowflake
+                raise RuntimeError("002003 (42S02): SQL compilation error\nmore detail")
+        dropped = re.match(r"drop table if exists (\S+)", query)
+        if dropped and dropped.group(1).split(".")[-1].upper() in self.fake.tables():
+            self.fake.__dict__.setdefault("at_drop", {})[dropped.group(1)] = sorted(self.fake.con.execute(f"select * from {dropped.group(1)}").fetchall(), key=str)  # what was left when it went
         head, sep, source = query.partition(" clone ")  # DuckDB has no zero-copy clone, and no grants to copy
         source = source.removesuffix(" copy grants")
         self.result = self.fake.con.execute(f"{head} as select * from {source}" if sep else query)
@@ -48,8 +54,11 @@ class Cursor:
 
 
 class Warehouse:
-    def __init__(self, rows=None, fail_on=None):
+    fail_nth, matches = None, 0  # fail_nth=None fails every matching statement; a number fails only that one
+
+    def __init__(self, rows=None, fail_on=None, fail_nth=None):
         self.con, self.queries, self.fail_on, self.closed = duckdb.connect(), [], fail_on, False
+        self.fail_nth = fail_nth
         self.con.execute("create schema GOLD")
         self.con.execute("create table GOLD.PAYMENTS (payment_id varchar, customer_id varchar, booking_date date, "
                          "channel varchar, amount decimal(18,2), note varchar)")
@@ -151,6 +160,19 @@ def test_a_failed_statement_drops_the_clone_and_reports_one_line(facts):
         _apply(wh, facts, _fixed(facts), [D1, D2])
     assert wh.closed and wh.tables() == ["PAYMENTS"] and wh.table() == before
     assert "rollback" in wh.queries
+
+
+def test_a_failure_after_one_statement_succeeded_rolls_both_back_and_never_commits(facts):
+    # Snowflake leaves a transaction open after a statement error, so a handler that caught the error and
+    # reached COMMIT would keep the first change. Let the delete succeed and the insert after it fail.
+    clone_name = "GOLD.PAYMENTS__DATARANGER_T1"
+    wh, untouched = Warehouse(fail_on=f"insert into {clone_name} select"), Warehouse().table()
+    with pytest.raises(ValueError, match="^Snowflake statement failed, the clone was dropped"):
+        _apply(wh, facts, _fixed(facts), [D1])
+    after_first = wh.queries[next(i for i, q in enumerate(wh.queries) if q.startswith(f"delete from {clone_name}")):]
+    assert "rollback" in after_first and "commit" not in after_first
+    assert wh.at_drop[clone_name] == sorted(untouched, key=str)  # the deleted rows were back before the clone was dropped
+    assert wh.table() == untouched and wh.tables() == ["PAYMENTS"]
 
 
 def test_copies_that_differ_only_in_an_unread_column_are_refused(facts):
