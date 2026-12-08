@@ -77,3 +77,47 @@ does not write repairs back to your warehouse.
 If fetching your real data needs credentials, use repository secrets in that
 fetch step. Reports can contain sensitive data: choose a repository and artifact
 retention policy suitable for your team before uploading them.
+
+## Scheduled patrol with GitLab CI/CD
+
+[gitlab-ci.yml](gitlab-ci.yml) is the same patrol for GitLab. It installs DataRanger
+0.9.1 on `python:3.12-slim`, builds the demo database with
+[make_demo_db.py](make_demo_db.py), patrols it with `--summary-md` and
+`--fail-on-escalate`, and keeps `dashboard.html`, `audit.jsonl` and `summary.md` as
+job artifacts for seven days, even when the patrol exits with code 2.
+
+### Set up
+
+1. Keep `make_demo_db.py` at `examples/scheduled/make_demo_db.py` and copy
+   `gitlab-ci.yml` to `.gitlab-ci.yml` in your repository (or `include:` it).
+2. Open **Build → Pipeline schedules → New schedule**, choose a time after your
+   nightly load, and save. The job's `rules` run it only from a
+   schedule or a manual **Run pipeline**, not on every push, and they do not
+   affect your other jobs. If your `.gitlab-ci.yml` has a custom `stages:` list,
+   change the job's `stage: test` to one of your declared stages. GitLab runs schedules
+   at the time you set, but a busy runner can delay them.
+3. Open the finished job, **Browse** the artifacts, and open `dashboard.html`.
+   Keep `audit.jsonl` beside it so the dashboard's audit link works. The job log
+   also prints `summary.md`.
+
+### What the demo run looks like
+
+On the generated demo data the patrol finds 37 incidents (6 fixed, 5 checked and
+left alone, 26 for a person), prints the summary and exits with code 2. The job has
+`allow_failure: exit_codes: 2`, so GitLab shows it as passed with a warning instead
+of failed, and the artifacts are still saved. Tested locally with DataRanger 0.9.1; not yet run on a
+GitLab runner.
+
+### Point it at your own tables
+
+Replace the `make_demo_db.py` line with a step that makes a consistent DuckDB
+snapshot available after your load finishes, and replace the `--table`,
+`--ref-table`, `--manifest-table` and column options with your own, as in
+[Point it at real tables](#point-it-at-real-tables) above. Then delete the
+`allow_failure` block. The job then fails only when an incident needs a person
+(exit code 2, from `--fail-on-escalate`), and GitLab's normal pipeline-failure
+notifications tell your team. Any other error also fails the job, and an upload
+with no report files is caught by the `test` lines before it.
+
+Reports can contain sensitive data. Choose a project and artifact retention that
+suits your team, and put database credentials in CI/CD variables, not in the file.
