@@ -105,8 +105,8 @@ job artifacts for seven days, even when the patrol exits with code 2.
 On the generated demo data the patrol finds 37 incidents (6 fixed, 5 checked and
 left alone, 26 for a person), prints the summary and exits with code 2. The job has
 `allow_failure: exit_codes: 2`, so GitLab shows it as passed with a warning instead
-of failed, and the artifacts are still saved. I ran the same commands locally with
-DataRanger 0.9.1; I have not run the file on a GitLab runner.
+of failed, and the artifacts are still saved. Tested locally with DataRanger 0.9.1; not yet run on a
+GitLab runner.
 
 ### Point it at your own tables
 
