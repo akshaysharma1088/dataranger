@@ -2,7 +2,7 @@
 
 [patrol.yml](patrol.yml) runs a daily patrol on generated demo data, then saves
 `dashboard.html` and `audit.jsonl` together as a downloadable artifact. It uses
-the released DataRanger 0.3.0 package, Python 3.12 and no credentials or paid API.
+the released DataRanger 0.9.1 package, Python 3.12 and no credentials or paid API.
 The job has a ten-minute timeout and keeps artifacts for seven days.
 
 ## Set up
@@ -28,7 +28,7 @@ From the repository root, with Python 3.12 available:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install dataranger==0.3.0
+python -m pip install dataranger==0.9.1
 python examples/scheduled/make_demo_db.py /tmp/dataranger-demo.duckdb
 dataranger patrol --db /tmp/dataranger-demo.duckdb \
     --table transactions --ref-table customers --manifest-table control_totals \

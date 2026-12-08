@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install DataRanger
-        run: python -m pip install dataranger==0.3.0
+        run: python -m pip install dataranger==0.9.1
       - name: Generate demo tables
         run: python examples/scheduled/make_demo_db.py "$RUNNER_TEMP/demo.duckdb"
       - name: Patrol the demo tables
