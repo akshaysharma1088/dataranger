@@ -1,0 +1,40 @@
+# Scheduled DataRanger patrol for GitLab CI/CD. Copy to .gitlab-ci.yml (or include it),
+# then create a pipeline schedule (Build > Pipeline schedules). See README.md in this folder.
+#
+# It patrols the demo database built by examples/scheduled/make_demo_db.py, which has
+# planted problems, so the demo run always finds incidents that need a person.
+
+workflow:
+  rules:
+    # Run only from a pipeline schedule or a manual "Run pipeline", never on every push.
+    - if: $CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web"
+
+dataranger-patrol:
+  image: python:3.12-slim
+  timeout: 10 minutes
+  # Exit code 2 means "an incident needs a person". The demo data always does, so this line
+  # keeps the demo pipeline from failing. Delete it for real tables to make the job fail
+  # (and notify you) when a person is needed. Any other failure still fails the job.
+  allow_failure:
+    exit_codes: 2
+  script:
+    - python -m pip install dataranger==0.9.1
+    - python examples/scheduled/make_demo_db.py "$CI_PROJECT_DIR/demo.duckdb"
+    - mkdir -p patrol-report
+    - |
+      dataranger patrol --db "$CI_PROJECT_DIR/demo.duckdb" \
+        --table transactions --ref-table customers --manifest-table control_totals \
+        --category category --out patrol-report \
+        --summary-md patrol-report/summary.md --fail-on-escalate \
+        || status=$?
+    - test -s patrol-report/dashboard.html
+    - test -f patrol-report/audit.jsonl
+    - cat patrol-report/summary.md
+    - exit "${status:-0}"
+  artifacts:
+    when: always # keep the report even when the patrol exits with code 2
+    expire_in: 7 days
+    paths:
+      - patrol-report/dashboard.html
+      - patrol-report/audit.jsonl
+      - patrol-report/summary.md
