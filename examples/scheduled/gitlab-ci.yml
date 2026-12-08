@@ -4,13 +4,14 @@
 # It patrols the demo database built by examples/scheduled/make_demo_db.py, which has
 # planted problems, so the demo run always finds incidents that need a person.
 
-workflow:
+dataranger-patrol:
+  stage: test # change to one of your own stages if your pipeline declares a custom `stages:` list
+  image: python:3.12-slim
   rules:
     # Run only from a pipeline schedule or a manual "Run pipeline", never on every push.
+    # These rules sit on the job, not in a top-level `workflow:`, so including this file
+    # does not change when your other jobs run.
     - if: $CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web"
-
-dataranger-patrol:
-  image: python:3.12-slim
   timeout: 10 minutes
   # Exit code 2 means "an incident needs a person". The demo data always does, so this line
   # keeps the demo pipeline from failing. Delete it for real tables to make the job fail

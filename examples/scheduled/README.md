@@ -91,8 +91,10 @@ job artifacts for seven days, even when the patrol exits with code 2.
 1. Keep `make_demo_db.py` at `examples/scheduled/make_demo_db.py` and copy
    `gitlab-ci.yml` to `.gitlab-ci.yml` in your repository (or `include:` it).
 2. Open **Build → Pipeline schedules → New schedule**, choose a time after your
-   nightly load, and save. The `workflow:rules` block runs the job only from a
-   schedule or a manual **Run pipeline**, not on every push. GitLab runs schedules
+   nightly load, and save. The job's `rules` run it only from a
+   schedule or a manual **Run pipeline**, not on every push, and they do not
+   affect your other jobs. If your `.gitlab-ci.yml` has a custom `stages:` list,
+   change the job's `stage: test` to one of your declared stages. GitLab runs schedules
    at the time you set, but a busy runner can delay them.
 3. Open the finished job, **Browse** the artifacts, and open `dashboard.html`.
    Keep `audit.jsonl` beside it so the dashboard's audit link works. The job log
