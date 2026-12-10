@@ -501,8 +501,10 @@
     pose.querySelector("svg").setAttribute("viewBox", "14 -12 178 178");
     const poseBox = pose;
     const close = el("button", { class: "dr-ask__close", type: "button", "aria-label": "Close" }, "×");
+    const sound = el("button", { class: "dr-ask__sound", type: "button", "aria-pressed": "true", "aria-label": "Voice", title: "Voice on" });
+    sound.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="dr-ask__waves" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="dr-ask__slash" d="M16 9l6 6M22 9l-6 6"/></svg>';
     const head = el("div", { class: "dr-ask__head" }, poseBox,
-      el("div", {}, el("strong", { text: "Ranger Zero" }), el("span", { text: "Answers from these docs" })), close);
+      el("div", {}, el("strong", { text: "Ranger Zero" }), el("span", { text: "Answers from these docs" })), sound, close);
     const log = el("div", { class: "dr-ask__log", role: "log", "aria-live": "polite" });
     const input = el("input", {
       type: "text", id: "dr-ask-input", autocomplete: "off", maxlength: "200",
@@ -610,6 +612,8 @@
     };
 
     const shut = () => {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      root.classList.remove("dr-ask--speaking");
       state.open = false;
       panel.hidden = true;
       root.classList.remove("dr-ask--open");
@@ -617,9 +621,55 @@
       save(state);
     };
 
+    /* His voice. He says the page's line aloud when someone clicks him, and
+     * only then: browsers do not allow sound before a click, and a page that
+     * talks unasked is unwelcome. It uses the voices built into the device
+     * (never a voice that is synthesized on a server), so the words are not
+     * sent anywhere. The speaker button in the header turns it off, and the
+     * choice is remembered on the device. */
+    const MUTE = "dr-ask-muted";
+    const synth = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window ? window.speechSynthesis : null;
+    let muted = false;
+    try { muted = localStorage.getItem(MUTE) === "1"; } catch (e) { /* storage is optional */ }
+    const page = location.pathname.startsWith(BASE.pathname) ? location.pathname.slice(BASE.pathname.length).replace(/index\.html$/, "") : null;
+    const line = () => GREETINGS[page] || GREETING_DEFAULT;
+    const voice = () => {
+      const local = synth.getVoices().filter((v) => v.localService && /^en(-|_|$)/i.test(v.lang));
+      return local.find((v) => v.default) || local.find((v) => /^en[-_]US/i.test(v.lang)) || local[0] || null;
+    };
+    const quiet = () => { if (synth) synth.cancel(); root.classList.remove("dr-ask--speaking"); };
+    const say = (text) => {
+      if (!synth || muted) return;
+      const v = voice();
+      if (!v) return;
+      quiet();
+      const u = new SpeechSynthesisUtterance(text);
+      u.voice = v;
+      u.lang = v.lang;
+      u.pitch = 1.35;
+      u.rate = 1.05;
+      u.onstart = () => root.classList.add("dr-ask--speaking");
+      u.onend = u.onerror = () => root.classList.remove("dr-ask--speaking");
+      synth.speak(u);
+    };
+    const showSound = () => {
+      sound.setAttribute("aria-pressed", String(!muted));
+      sound.title = muted ? "Voice off" : "Voice on";
+      sound.classList.toggle("dr-ask__sound--off", muted);
+    };
+    if (!synth) sound.hidden = true;
+    else { synth.getVoices(); showSound(); }
+    sound.addEventListener("click", () => {
+      muted = !muted;
+      try { if (muted) localStorage.setItem(MUTE, "1"); else localStorage.removeItem(MUTE); } catch (e) { /* storage is optional */ }
+      showSound();
+      if (muted) quiet(); else say(line());
+    });
+    window.addEventListener("pagehide", quiet);
+
     launcher.addEventListener("click", () => {
       if (root.classList.contains("dr-ask--tucked")) { setTucked(false); return; }
-      if (state.open) shut(); else open(true);
+      if (state.open) shut(); else { open(true); say(line()); }
     });
     close.addEventListener("click", () => { shut(); launcher.focus(); });
     form.addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
@@ -666,10 +716,11 @@
 
     /* The landing line: said once per page per visit, a moment after the
      * page settles, and withdrawn after a few seconds or at the first scroll
-     * or key press. Not said when the chat is open or motion is reduced. */
+     * or key press. Not said when the chat is open or he is tucked away.
+     * People who asked for less motion still get the line, since it is text;
+     * the stylesheet keeps him still while he says it. */
     const greet = () => {
-      if (state.open || reduced || root.classList.contains("dr-ask--tucked")) return;
-      const page = location.pathname.startsWith(BASE.pathname) ? location.pathname.slice(BASE.pathname.length).replace(/index\.html$/, "") : null;
+      if (state.open || root.classList.contains("dr-ask--tucked")) return;
       if (page === null) return;
       state.greeted = state.greeted || [];
       if (state.greeted.includes(page)) return;
@@ -685,7 +736,7 @@
         if (state.open || root.classList.contains("dr-ask--tucked")) return;
         state.greeted.push(page);
         save(state);
-        hint.textContent = GREETINGS[page] || GREETING_DEFAULT;
+        hint.textContent = line();
         root.classList.add("dr-ask--talking");
         timer = setTimeout(hush, 6500);
         window.addEventListener("scroll", hush, { passive: true, once: true });

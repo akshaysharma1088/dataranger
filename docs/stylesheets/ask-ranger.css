@@ -234,6 +234,26 @@
   cursor: pointer;
 }
 
+.dr-ask__sound {
+  display: flex;
+  border: 0;
+  background: none;
+  color: #fff;
+  padding: .3rem;
+  cursor: pointer;
+  border-radius: .3rem;
+}
+
+.dr-ask__sound[hidden] { display: none; }
+.dr-ask__sound:focus-visible { outline: 2px solid var(--dr-ask-mint); outline-offset: 1px; }
+.dr-ask__slash { display: none; }
+.dr-ask__sound--off { color: var(--dr-ask-mint); opacity: .75; }
+.dr-ask__sound--off .dr-ask__waves { display: none; }
+.dr-ask__sound--off .dr-ask__slash { display: inline; }
+
+/* While he speaks aloud his mouth moves, in the header as in the corner. */
+.dr-ask--speaking .rz-smile, .dr-ask--speaking .rz-tongue { animation: rz-talk .32s ease-in-out infinite; }
+
 .dr-ask__log {
   position: relative;
   flex: 1;
