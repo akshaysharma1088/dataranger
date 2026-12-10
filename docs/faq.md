@@ -11,3 +11,13 @@
 **Does BigQuery work?** Experimental; the README notes testing with a stand-in client.
 
 **Can I reproduce results?** See [benchmarks](benchmarks.md) and [citation information](research.md).
+
+**Is DataRanger free?** Yes. It is open source under the MIT license. Install it with `pip install dataranger`; no account is needed.
+
+**What does it work with?** Snowflake, dbt, DuckDB, and CSV, TSV and Parquet files, on Python 3.10 or later. It runs from the command line, GitHub Actions, Airflow, Docker or as an MCP server. BigQuery is experimental.
+
+**How well does it work?** On the DQ-Repair benchmark (6,600 incidents) the calibrated policy handled 58.6% of incidents without a person and left a wrong fix in 0.56%. These are author-reported results, not production guarantees. See [benchmarks](benchmarks.md).
+
+**Who maintains it?** Akshay Sharma, with fixes and features from outside contributors. Ask questions in [GitHub Discussions](https://github.com/akshaysharma1088/dataranger/discussions).
+
+**Who is Ranger Zero?** The DataRanger mascot, and the helper in the corner of this site. It searches these pages in your browser and shows the passage that fits your question. It is not a language model, and nothing you type is sent anywhere.
