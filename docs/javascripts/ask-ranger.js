@@ -15,14 +15,107 @@
   const REPO = "https://github.com/akshaysharma1088/dataranger";
   const STORE = "dr-ask-v1";
 
-  const POSES = {
-    idle: "assets/ranger-zero-head.png",
-    full: "assets/ranger-zero.png",
-    scanning: "assets/ranger-zero-scanning.png",
-    verified: "assets/ranger-zero-verified.png",
-    "needs-you": "assets/ranger-zero-needs-you.png",
-    repairing: "assets/ranger-zero-repairing.png",
-  };
+  /* Ranger Zero, drawn in parts so each can move on its own: hat, face,
+   * eyes, arms, badge, feet. The expressions (happy eyes, the worried mouth,
+   * the magnifying glass, the "!" on the badge) are all in the drawing and
+   * are switched on by the stylesheet from the pose name. */
+  const RANGER = `<svg class="rz" viewBox="0 -12 200 234" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <defs>
+    <radialGradient id="%ID%-body" cx="36%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#86dcae"/><stop offset=".55" stop-color="#5fc691"/><stop offset="1" stop-color="#3b9f71"/>
+    </radialGradient>
+    <radialGradient id="%ID%-limb" cx="35%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#8fe0b5"/><stop offset=".6" stop-color="#5fc691"/><stop offset="1" stop-color="#3a9c6e"/>
+    </radialGradient>
+    <linearGradient id="%ID%-hat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd768"/><stop offset=".6" stop-color="#fdc440"/><stop offset="1" stop-color="#e9a41f"/>
+    </linearGradient>
+    <linearGradient id="%ID%-brim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd25a"/><stop offset="1" stop-color="#eaa622"/>
+    </linearGradient>
+    <linearGradient id="%ID%-badge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffdc73"/><stop offset="1" stop-color="#f0ad25"/>
+    </linearGradient>
+    <radialGradient id="%ID%-glass" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#f2fff8"/><stop offset="1" stop-color="#a9ecc9"/>
+    </radialGradient>
+  </defs>
+  <g class="rz-all" stroke="#053a28" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <g class="rz-legs">
+      <ellipse class="rz-foot rz-foot--l" cx="76" cy="200" rx="24" ry="14" fill="url(#%ID%-limb)"/>
+      <ellipse class="rz-foot rz-foot--r" cx="130" cy="200" rx="24" ry="14" fill="url(#%ID%-limb)"/>
+    </g>
+    <g class="rz-arm rz-arm--l">
+      <path d="M52 128 Q30 126 22 142" fill="none" stroke-width="15"/>
+      <path d="M52 128 Q30 126 22 142" fill="none" stroke="#5fc691" stroke-width="7"/>
+      <circle cx="30" cy="152" r="21" fill="url(#%ID%-limb)"/>
+    </g>
+    <g class="rz-arm rz-arm--r">
+      <path d="M158 128 Q176 122 178 134" fill="none" stroke-width="15"/>
+      <path d="M158 128 Q176 122 178 134" fill="none" stroke="#5fc691" stroke-width="7"/>
+      <circle cx="176" cy="138" r="19" fill="url(#%ID%-limb)"/>
+    </g>
+    <g class="rz-body">
+      <rect class="rz-ear" x="33" y="88" width="16" height="30" rx="7" fill="#48ad7d"/>
+      <rect class="rz-ear" x="162" y="86" width="14" height="28" rx="7" fill="#48ad7d"/>
+      <path d="M104 58 C146 56 172 86 170 128 C169 168 146 192 106 192 C66 192 42 168 42 128 C42 88 64 60 104 58 Z" fill="url(#%ID%-body)"/>
+      <g stroke="none">
+        <path d="M58 104 C62 86 74 74 90 68" fill="none" stroke="#b9f0d2" stroke-width="5" opacity=".55"/>
+        <rect x="56" y="150" width="17" height="5" rx="2.5" fill="#c9f7de"/>
+        <rect x="58" y="161" width="17" height="5" rx="2.5" fill="#c9f7de"/>
+        <rect x="141" y="150" width="15" height="5" rx="2.5" fill="#c9f7de"/>
+        <rect x="139" y="161" width="15" height="5" rx="2.5" fill="#c9f7de"/>
+      </g>
+    </g>
+    <g class="rz-badge">
+      <path d="M108 128 L132 152 L108 176 L84 152 Z" fill="url(#%ID%-badge)"/>
+      <path d="M108 139 L121 152 L108 165 L95 152 Z" fill="#0a3d2a" stroke="none"/>
+      <path class="rz-check" d="M101 152 L106 157 L115 147" fill="none" stroke="#f4fff9" stroke-width="4"/>
+      <g class="rz-bang" stroke="#ffdc73" stroke-width="4"><path d="M108 145 L108 154" fill="none"/><circle cx="108" cy="160" r=".6" fill="#ffdc73"/></g>
+    </g>
+    <g class="rz-face">
+      <g stroke="none">
+        <ellipse cx="68" cy="112" rx="9" ry="4.5" fill="#d0f1d9" opacity=".9"/>
+        <ellipse cx="148" cy="110" rx="9" ry="4.5" fill="#d0f1d9" opacity=".9"/>
+      </g>
+      <g class="rz-brows" fill="none" stroke-width="4">
+        <path d="M76 87 L92 83"/><path d="M124 83 L140 87"/>
+      </g>
+      <g class="rz-eyes" stroke="none">
+        <g class="rz-eye"><ellipse cx="86" cy="98" rx="8.5" ry="10.5" fill="#06261b"/><circle class="rz-glint" cx="89" cy="94" r="3.2" fill="#fff"/></g>
+        <g class="rz-eye"><ellipse cx="134" cy="96" rx="8.5" ry="10.5" fill="#06261b"/><circle class="rz-glint" cx="137" cy="92" r="3.2" fill="#fff"/></g>
+      </g>
+      <g class="rz-eyes-happy" fill="none" stroke-width="5">
+        <path d="M77 100 Q86 88 95 100"/><path d="M125 98 Q134 86 143 98"/>
+      </g>
+      <g class="rz-mouth">
+        <path class="rz-smile" d="M97 111 Q110 115 125 109 Q124 127 111 127 Q99 127 97 111 Z" fill="#0a2f22" stroke-width="3.5"/>
+        <path class="rz-tongue" d="M104 121 Q111 114 119 120 Q116 125 111 125 Q106 125 104 121 Z" fill="#f59469" stroke="none"/>
+        <path class="rz-hmm" d="M102 116 Q107 111 112 116 Q117 121 122 116" fill="none" stroke-width="4"/>
+      </g>
+    </g>
+    <g class="rz-hatpos" transform="translate(0 -9) rotate(-3 100 60)"><g class="rz-hat">
+      <g class="rz-sparks" stroke="#fdc440" stroke-width="5" fill="none">
+        <path d="M8 32 L20 35"/><path d="M17 14 L27 23"/><path d="M36 5 L39 16"/>
+      </g>
+      <path d="M8 70 C8 52 52 40 100 40 C150 40 194 50 194 66 C194 82 150 88 100 88 C50 90 8 88 8 70 Z" fill="url(#%ID%-brim)"/>
+      <path d="M52 58 C54 30 66 8 84 6 C96 4 100 12 108 10 C124 4 140 14 146 34 C149 44 150 52 150 58 C120 70 80 70 52 58 Z" fill="url(#%ID%-hat)"/>
+      <path d="M53 44 C84 54 120 54 148 42 C150 48 150 54 150 58 C120 70 80 70 52 58 C52 53 52 48 53 44 Z" fill="#09402b"/>
+      <g class="rz-leds" stroke="none" fill="#eafdf3">
+        <rect class="rz-led" x="107" y="49" width="5" height="11" rx="2.5"/>
+        <rect class="rz-led" x="116" y="48" width="5" height="11" rx="2.5"/>
+        <rect class="rz-led" x="125" y="46.5" width="5" height="11" rx="2.5"/>
+      </g>
+      <path d="M26 64 C40 56 48 54 50 54" fill="none" stroke="#ffe9a6" stroke-width="4" opacity=".7"/>
+    </g></g>
+    <g class="rz-lens">
+      <path d="M176 136 L172 122" fill="none" stroke-width="9"/>
+      <path d="M176 136 L172 122" fill="none" stroke="#e9a41f" stroke-width="4"/>
+      <circle cx="168" cy="104" r="18" fill="url(#%ID%-glass)" stroke-width="6"/>
+      <path d="M159 98 Q163 91 171 92" fill="none" stroke="#fff" stroke-width="3"/>
+    </g>
+  </g>
+</svg>`;
 
   /* What Ranger Zero says when someone lands on a page: one line per page,
    * shown once per visit in a speech bubble beside him. Keys are page paths
@@ -386,23 +479,27 @@
     const state = Object.assign({ open: false, log: [] }, restore());
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    /* The corner mascot is the flat artwork given depth: the same picture is
-     * stacked twice, the upper copy cut to the hat and set forward, so the
-     * hat moves against the body as the figure turns toward the pointer. */
-    const figure = el("span", { class: "dr-ask__figure" },
-      el("img", { class: "dr-ask__layer", src: url(POSES.full), alt: "", width: "343", height: "380" }),
-      el("img", { class: "dr-ask__layer dr-ask__layer--hat", src: url(POSES.full), alt: "", width: "343", height: "380" }));
+    /* RANGER is a constant in this file, never page or user content. */
+    const ranger = (id) => {
+      const box = el("span", { class: "dr-ask__ranger" });
+      box.innerHTML = RANGER.replace(/%ID%/g, id);
+      return box;
+    };
     const stage = el("span", { class: "dr-ask__stage" },
-      el("span", { class: "dr-ask__float" }, el("span", { class: "dr-ask__sway" }, figure)),
-      el("span", { class: "dr-ask__shadow" }));
+      el("span", { class: "dr-ask__shadow" }),
+      el("span", { class: "dr-ask__float" }, ranger("rza")));
     const hint = el("span", { class: "dr-ask__hint", text: LABEL });
     const launcher = el("button", {
       class: "dr-ask__launcher", type: "button", "aria-expanded": "false", "aria-controls": "dr-ask-panel",
       "aria-label": "Ask Ranger Zero about the docs",
     }, stage, hint);
+    const tuck = el("button", { class: "dr-ask__tuck", type: "button", "aria-label": "Hide Ranger Zero" }, "×");
 
-    const pose = el("img", { class: "dr-ask__pose", src: url(POSES.idle), alt: "" });
-    const poseBox = el("span", { class: "dr-ask__posebox" }, pose);
+    const pose = ranger("rzb");
+    pose.classList.add("dr-ask__pose");
+    pose.dataset.pose = "idle";
+    pose.querySelector("svg").setAttribute("viewBox", "14 -12 178 178");
+    const poseBox = pose;
     const close = el("button", { class: "dr-ask__close", type: "button", "aria-label": "Close" }, "×");
     const head = el("div", { class: "dr-ask__head" }, poseBox,
       el("div", {}, el("strong", { text: "Ranger Zero" }), el("span", { text: "Answers from these docs" })), close);
@@ -415,14 +512,11 @@
     const note = el("p", { class: "dr-ask__note", text: "Searches this site in your browser. Nothing you type is sent anywhere." });
     const panel = el("div", { class: "dr-ask__panel", id: "dr-ask-panel", role: "dialog", "aria-label": "Ask Ranger Zero", hidden: "" },
       head, log, form, note);
-    const root = el("div", { class: "dr-ask", id: "dr-ask" }, panel, launcher);
+    const root = el("div", { class: "dr-ask", id: "dr-ask" }, panel, launcher, tuck);
     document.body.append(root);
-
-    Object.values(POSES).forEach((p) => { new Image().src = url(p); });
 
     const setPose = (name) => {
       pose.dataset.pose = name;
-      pose.src = url(POSES[name] || POSES.idle);
       pose.classList.remove("dr-ask__pose--pop");
       void pose.offsetWidth;
       pose.classList.add("dr-ask__pose--pop");
@@ -475,7 +569,6 @@
       log.querySelectorAll(".dr-ask__chips").forEach((c) => c.remove());
       addUser(q);
       setPose("scanning");
-      pose.classList.add("dr-ask__pose--busy");
       const dots = el("div", { class: "dr-ask__msg dr-ask__msg--bot dr-ask__dots", "aria-label": "Looking" },
         el("span"), el("span"), el("span"));
       log.append(dots);
@@ -489,7 +582,6 @@
         }))
         .then((reply) => {
           dots.remove();
-          pose.classList.remove("dr-ask__pose--busy");
           setPose(reply.pose);
           addBot(reply);
           state.log.push({ q, reply });
@@ -525,45 +617,58 @@
       save(state);
     };
 
-    launcher.addEventListener("click", () => { if (state.open) shut(); else open(true); });
+    launcher.addEventListener("click", () => {
+      if (root.classList.contains("dr-ask--tucked")) { setTucked(false); return; }
+      if (state.open) shut(); else open(true);
+    });
     close.addEventListener("click", () => { shut(); launcher.focus(); });
     form.addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
     root.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.open) { shut(); launcher.focus(); } });
 
-    /* Turn the mascot toward the pointer. Skipped for touch screens and for
-     * people who asked for less motion; the slow idle sway covers those. */
+    /* Look toward the pointer: the face, eyes, hat and badge each shift by
+     * a different amount, which reads as the head turning. Skipped for touch
+     * screens and for people who asked for less motion. */
     const fine = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
     if (fine && !reduced) {
       let frame = 0;
       let last = null;
-      const turn = () => {
+      const look = () => {
         frame = 0;
-        const target = state.open ? poseBox : stage;
-        const box = target.getBoundingClientRect();
+        const box = (state.open ? pose : stage).getBoundingClientRect();
         if (!box.width) return;
-        const dx = (last.clientX - (box.left + box.width / 2)) / window.innerWidth;
-        const dy = (last.clientY - (box.top + box.height / 2)) / window.innerHeight;
         const clamp = (v) => Math.max(-1, Math.min(1, v));
-        root.style.setProperty("--dr-ry", (clamp(dx * 2.2) * 24).toFixed(1) + "deg");
-        root.style.setProperty("--dr-rx", (clamp(-dy * 2.2) * 14).toFixed(1) + "deg");
+        const dx = clamp((last.clientX - (box.left + box.width / 2)) / (window.innerWidth * 0.45));
+        const dy = clamp((last.clientY - (box.top + box.height / 2)) / (window.innerHeight * 0.45));
+        root.style.setProperty("--dr-px", dx.toFixed(3));
+        root.style.setProperty("--dr-py", dy.toFixed(3));
       };
       window.addEventListener("pointermove", (e) => {
         last = e;
-        root.classList.add("dr-ask--tracking");
-        if (!frame) frame = requestAnimationFrame(turn);
+        if (!frame) frame = requestAnimationFrame(look);
       }, { passive: true });
-      document.addEventListener("pointerleave", () => {
-        root.classList.remove("dr-ask--tracking");
-        root.style.setProperty("--dr-ry", "0deg");
-        root.style.setProperty("--dr-rx", "0deg");
+      document.documentElement.addEventListener("pointerleave", () => {
+        root.style.setProperty("--dr-px", "0");
+        root.style.setProperty("--dr-py", "0");
       });
     }
+
+    /* The small x tucks him down so only his hat shows; a click brings him
+     * back. This is remembered on this device. */
+    const TUCK = "dr-ask-tucked";
+    const tucked = () => { try { return localStorage.getItem(TUCK) === "1"; } catch (e) { return false; } };
+    const setTucked = (on) => {
+      root.classList.toggle("dr-ask--tucked", on);
+      launcher.setAttribute("aria-label", on ? "Bring back Ranger Zero" : "Ask Ranger Zero about the docs");
+      try { if (on) localStorage.setItem(TUCK, "1"); else localStorage.removeItem(TUCK); } catch (e) { /* storage is optional */ }
+    };
+    tuck.addEventListener("click", () => { setTucked(true); launcher.focus(); });
+    if (tucked()) setTucked(true);
 
     /* The landing line: said once per page per visit, a moment after the
      * page settles, and withdrawn after a few seconds or at the first scroll
      * or key press. Not said when the chat is open or motion is reduced. */
     const greet = () => {
-      if (state.open || reduced) return;
+      if (state.open || reduced || root.classList.contains("dr-ask--tucked")) return;
       const page = location.pathname.startsWith(BASE.pathname) ? location.pathname.slice(BASE.pathname.length).replace(/index\.html$/, "") : null;
       if (page === null) return;
       state.greeted = state.greeted || [];
@@ -577,7 +682,7 @@
         hint.textContent = LABEL;
       };
       setTimeout(() => {
-        if (state.open) return;
+        if (state.open || root.classList.contains("dr-ask--tucked")) return;
         state.greeted.push(page);
         save(state);
         hint.textContent = GREETINGS[page] || GREETING_DEFAULT;
