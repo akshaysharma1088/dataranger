@@ -24,6 +24,27 @@
     repairing: "assets/ranger-zero-repairing.png",
   };
 
+  /* What Ranger Zero says when someone lands on a page: one line per page,
+   * shown once per visit in a speech bubble beside him. Keys are page paths
+   * under the site root. Every line must be true of the page it sits on. */
+  const GREETINGS = {
+    "": "Your pipeline is green. Is your data right? Ask me.",
+    "getting-started/": "Two commands and you have a report. Stuck? Ask me.",
+    "playground/": "Pick a broken table and watch me decide. Questions?",
+    "guide/": "Lots to read here. Tell me what you need and I'll find it.",
+    "snowflake/": "Three read-only SELECTs. I never touch your tables.",
+    "dbt/": "I read your manifest. I don't run dbt.",
+    "automation/": "Want me on patrol every morning? Ask me how.",
+    "mcp/": "Your agent can ask me before it trusts a table.",
+    "benchmarks/": "Under 1% wrong fixes on the benchmark. Ask me how that was measured.",
+    "research/": "Want to cite or reproduce the results? Ask me.",
+    "privacy/": "Nothing leaves your machine. Ask me what I read.",
+    "community/": "Trying a pilot? Ask me where to start.",
+    "faq/": "Not on the list? Ask me.",
+  };
+  const GREETING_DEFAULT = "Ask me anything about DataRanger.";
+  const LABEL = "Ask Ranger Zero";
+
   const STARTERS = [
     "What is DataRanger?",
     "How do I install it?",
@@ -374,10 +395,11 @@
     const stage = el("span", { class: "dr-ask__stage" },
       el("span", { class: "dr-ask__float" }, el("span", { class: "dr-ask__sway" }, figure)),
       el("span", { class: "dr-ask__shadow" }));
+    const hint = el("span", { class: "dr-ask__hint", text: LABEL });
     const launcher = el("button", {
       class: "dr-ask__launcher", type: "button", "aria-expanded": "false", "aria-controls": "dr-ask-panel",
       "aria-label": "Ask Ranger Zero about the docs",
-    }, el("span", { class: "dr-ask__hint", text: "Ask Ranger Zero" }), stage);
+    }, stage, hint);
 
     const pose = el("img", { class: "dr-ask__pose", src: url(POSES.idle), alt: "" });
     const poseBox = el("span", { class: "dr-ask__posebox" }, pose);
@@ -537,7 +559,38 @@
       });
     }
 
+    /* The landing line: said once per page per visit, a moment after the
+     * page settles, and withdrawn after a few seconds or at the first scroll
+     * or key press. Not said when the chat is open or motion is reduced. */
+    const greet = () => {
+      if (state.open || reduced) return;
+      const page = location.pathname.startsWith(BASE.pathname) ? location.pathname.slice(BASE.pathname.length).replace(/index\.html$/, "") : null;
+      if (page === null) return;
+      state.greeted = state.greeted || [];
+      if (state.greeted.includes(page)) return;
+      let timer = 0;
+      const hush = () => {
+        clearTimeout(timer);
+        window.removeEventListener("scroll", hush);
+        window.removeEventListener("keydown", hush);
+        root.classList.remove("dr-ask--talking");
+        hint.textContent = LABEL;
+      };
+      setTimeout(() => {
+        if (state.open) return;
+        state.greeted.push(page);
+        save(state);
+        hint.textContent = GREETINGS[page] || GREETING_DEFAULT;
+        root.classList.add("dr-ask--talking");
+        timer = setTimeout(hush, 6500);
+        window.addEventListener("scroll", hush, { passive: true, once: true });
+        window.addEventListener("keydown", hush, { once: true });
+        launcher.addEventListener("click", hush, { once: true });
+      }, 1100);
+    };
+
     if (state.open) open(false);
+    else greet();
   };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
