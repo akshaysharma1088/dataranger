@@ -17,6 +17,7 @@
 
   const POSES = {
     idle: "assets/ranger-zero-head.png",
+    full: "assets/ranger-zero.png",
     scanning: "assets/ranger-zero-scanning.png",
     verified: "assets/ranger-zero-verified.png",
     "needs-you": "assets/ranger-zero-needs-you.png",
@@ -364,15 +365,24 @@
     const state = Object.assign({ open: false, log: [] }, restore());
     const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const face = el("img", { src: url(POSES.idle), alt: "", width: "56", height: "44" });
+    /* The corner mascot is the flat artwork given depth: the same picture is
+     * stacked twice, the upper copy cut to the hat and set forward, so the
+     * hat moves against the body as the figure turns toward the pointer. */
+    const figure = el("span", { class: "dr-ask__figure" },
+      el("img", { class: "dr-ask__layer", src: url(POSES.full), alt: "", width: "343", height: "380" }),
+      el("img", { class: "dr-ask__layer dr-ask__layer--hat", src: url(POSES.full), alt: "", width: "343", height: "380" }));
+    const stage = el("span", { class: "dr-ask__stage" },
+      el("span", { class: "dr-ask__float" }, el("span", { class: "dr-ask__sway" }, figure)),
+      el("span", { class: "dr-ask__shadow" }));
     const launcher = el("button", {
       class: "dr-ask__launcher", type: "button", "aria-expanded": "false", "aria-controls": "dr-ask-panel",
       "aria-label": "Ask Ranger Zero about the docs",
-    }, face, el("span", { class: "dr-ask__hint", text: "Ask Ranger Zero" }));
+    }, el("span", { class: "dr-ask__hint", text: "Ask Ranger Zero" }), stage);
 
     const pose = el("img", { class: "dr-ask__pose", src: url(POSES.idle), alt: "" });
+    const poseBox = el("span", { class: "dr-ask__posebox" }, pose);
     const close = el("button", { class: "dr-ask__close", type: "button", "aria-label": "Close" }, "×");
-    const head = el("div", { class: "dr-ask__head" }, pose,
+    const head = el("div", { class: "dr-ask__head" }, poseBox,
       el("div", {}, el("strong", { text: "Ranger Zero" }), el("span", { text: "Answers from these docs" })), close);
     const log = el("div", { class: "dr-ask__log", role: "log", "aria-live": "polite" });
     const input = el("input", {
@@ -497,6 +507,35 @@
     close.addEventListener("click", () => { shut(); launcher.focus(); });
     form.addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
     root.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.open) { shut(); launcher.focus(); } });
+
+    /* Turn the mascot toward the pointer. Skipped for touch screens and for
+     * people who asked for less motion; the slow idle sway covers those. */
+    const fine = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (fine && !reduced) {
+      let frame = 0;
+      let last = null;
+      const turn = () => {
+        frame = 0;
+        const target = state.open ? poseBox : stage;
+        const box = target.getBoundingClientRect();
+        if (!box.width) return;
+        const dx = (last.clientX - (box.left + box.width / 2)) / window.innerWidth;
+        const dy = (last.clientY - (box.top + box.height / 2)) / window.innerHeight;
+        const clamp = (v) => Math.max(-1, Math.min(1, v));
+        root.style.setProperty("--dr-ry", (clamp(dx * 2.2) * 24).toFixed(1) + "deg");
+        root.style.setProperty("--dr-rx", (clamp(-dy * 2.2) * 14).toFixed(1) + "deg");
+      };
+      window.addEventListener("pointermove", (e) => {
+        last = e;
+        root.classList.add("dr-ask--tracking");
+        if (!frame) frame = requestAnimationFrame(turn);
+      }, { passive: true });
+      document.addEventListener("pointerleave", () => {
+        root.classList.remove("dr-ask--tracking");
+        root.style.setProperty("--dr-ry", "0deg");
+        root.style.setProperty("--dr-rx", "0deg");
+      });
+    }
 
     if (state.open) open(false);
   };
