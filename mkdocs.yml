@@ -38,8 +38,10 @@ markdown_extensions:
   - pymdownx.superfences
 extra_css:
   - stylesheets/dataranger.css
+  - stylesheets/ask-ranger.css
 extra_javascript:
   - javascripts/simulator.js
+  - javascripts/ask-ranger.js
 nav:
   - Home: index.md
   - Quickstart: getting-started.md

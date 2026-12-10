@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Ask Ranger Zero on the documentation site.** A helper in the corner of every page answers questions from the docs: how to install DataRanger, what a patrol does, how it fits Snowflake, dbt, GitHub Actions and MCP. It ranks the site's own paragraphs against the question in the browser and shows the best one with a link to its page, so it is not a language model, needs no server or key, and sends nothing anywhere. When the docs do not cover a question it says so and points to the FAQ and GitHub. The mascot stands in the lower-right corner, floats over its shadow and turns toward the pointer, and changes pose as it works: scanning, verified, needs you. People who ask their system for less motion get a still mascot.
+- The FAQ gained five entries that people ask and the docs did not answer in one place: whether DataRanger is free, what it works with, how well it works, who maintains it, and who Ranger Zero is.
+
 ## 0.9.1 (2026-12-05)
 
 Errors that cancel inside a day's sums are now caught, the `totals` command can write every control measure patrol reads, a note command for recording what a person checked, one control total per file from a glob, and a warning fix. Five of these changes came from people outside the project.
