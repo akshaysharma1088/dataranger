@@ -4,7 +4,7 @@
   --dr-ask-deep: #102c24;
   --dr-ask-mint: #aee5c3;
   position: fixed;
-  right: 1rem;
+  left: 1rem;
   bottom: 1rem;
   z-index: 10;
   font-size: .72rem;
@@ -12,10 +12,10 @@
 }
 
 .dr-ask__launcher {
+  position: relative;
   display: flex;
   align-items: flex-end;
-  gap: .3rem;
-  margin-left: auto;
+  gap: .2rem;
   padding: 0;
   border: 0;
   background: none;
@@ -23,80 +23,166 @@
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
+/* The label is a tooltip: shown on hover and keyboard focus, and used as
+   the speech bubble for his landing line. */
 .dr-ask__hint {
-  margin-bottom: 1.6rem;
+  margin-bottom: 2.4rem;
   padding: .3rem .7rem;
   border: 1px solid var(--dr-ask-mint);
-  border-radius: 1rem 1rem .2rem 1rem;
+  border-radius: 1rem 1rem 1rem .2rem;
   background: var(--dr-ask-deep);
   box-shadow: 0 .3rem .9rem rgba(0, 0, 0, .28);
   white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-.4rem) scale(.9);
+  transform-origin: bottom left;
+  transition: opacity .16s ease-out, transform .16s ease-out;
+  pointer-events: none;
 }
 
-/* The mascot, with depth. The stage sets the viewing distance, the figure
-   turns toward the pointer, and the hat copy sits in front of the body. */
+.dr-ask__launcher:hover .dr-ask__hint,
+.dr-ask__launcher:focus-visible .dr-ask__hint,
+.dr-ask--talking .dr-ask__hint { opacity: 1; transform: none; }
+
+.dr-ask--talking .dr-ask__hint {
+  max-width: 10.5rem;
+  white-space: normal;
+  text-align: left;
+  font-weight: 600;
+  line-height: 1.35;
+  background: #fff;
+  color: var(--dr-ask-deep);
+  border-color: var(--dr-ask-green);
+  pointer-events: auto;
+}
+
 .dr-ask__stage {
   position: relative;
   display: block;
-  width: 4.6rem;
-  height: 5.4rem;
-  perspective: 22rem;
+  flex: none;
+  width: 5rem;
+  height: 6.3rem;
+  transition: transform .3s cubic-bezier(.3, 1.4, .5, 1);
 }
 
-.dr-ask__float, .dr-ask__sway, .dr-ask__figure {
-  display: block;
+.dr-ask__float {
   position: absolute;
-  inset: 0;
-  transform-style: preserve-3d;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: .45rem;
+  animation: dr-ask-float 3.4s ease-in-out infinite;
 }
 
-.dr-ask__float { bottom: .45rem; animation: dr-ask-float 3.4s ease-in-out infinite; }
-.dr-ask__sway { animation: dr-ask-sway 7s ease-in-out infinite; }
-.dr-ask--tracking .dr-ask__sway { animation: none; }
-
-.dr-ask__figure {
-  transform: rotateX(var(--dr-rx, 0deg)) rotateY(var(--dr-ry, 0deg));
-  transition: transform .18s ease-out;
-}
-
-.dr-ask__layer {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  filter: drop-shadow(0 .25rem .3rem rgba(0, 0, 0, .25));
-}
-
-.dr-ask__layer--hat {
-  clip-path: ellipse(52% 21% at 50% 19%);
-  transform: translateZ(.3rem) scale(.987);
-  filter: none;
-}
+.dr-ask__ranger { display: block; width: 100%; height: 100%; }
+.dr-ask__ranger svg { display: block; width: 100%; height: 100%; overflow: visible; }
 
 .dr-ask__shadow {
   position: absolute;
-  left: 18%;
-  right: 18%;
+  left: 20%;
+  right: 20%;
   bottom: 0;
-  height: .5rem;
+  height: .55rem;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(0, 0, 0, .38), transparent);
+  background: radial-gradient(closest-side, rgba(0, 0, 0, .34), transparent);
   animation: dr-ask-shadow 3.4s ease-in-out infinite;
 }
 
-.dr-ask__launcher:hover .dr-ask__float { animation-duration: 1.2s; }
-.dr-ask__launcher:hover .dr-ask__shadow { animation-duration: 1.2s; }
-.dr-ask__launcher:active .dr-ask__figure { transform: rotateX(var(--dr-rx, 0deg)) rotateY(var(--dr-ry, 0deg)) scale(.92); }
+.dr-ask__launcher:active .dr-ask__stage { transform: scale(1.06, .9); transform-origin: bottom center; }
 .dr-ask__launcher:focus-visible { outline: none; }
-.dr-ask__launcher:focus-visible .dr-ask__hint,
 .dr-ask__launcher:focus-visible .dr-ask__stage,
+.dr-ask__tuck:focus-visible,
 .dr-ask__close:focus-visible,
 .dr-ask__form button:focus-visible,
-.dr-ask__chips button:focus-visible { outline: 2px solid var(--dr-ask-mint); outline-offset: 2px; }
-.dr-ask--open .dr-ask__launcher { display: none; }
+.dr-ask__chips button:focus-visible { outline: 2px solid var(--dr-ask-green); outline-offset: 2px; border-radius: .4rem; }
+.dr-ask--open .dr-ask__launcher, .dr-ask--open .dr-ask__tuck { display: none; }
+
+/* The small x that tucks him away, and the tucked state: only the hat and
+   eyes show above the bottom edge until he is clicked again. */
+.dr-ask__tuck {
+  position: absolute;
+  left: 4.4rem;
+  bottom: 5.6rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  padding: 0;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: 50%;
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color--light);
+  font-size: .8rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .16s;
+}
+
+.dr-ask:hover .dr-ask__tuck, .dr-ask__tuck:focus-visible { opacity: 1; }
+.dr-ask--tucked .dr-ask__tuck { display: none; }
+.dr-ask--tucked .dr-ask__stage { transform: translateY(58%); }
+.dr-ask--tucked .dr-ask__launcher:hover .dr-ask__stage { transform: translateY(48%); }
+.dr-ask--tucked .dr-ask__shadow, .dr-ask--tucked .dr-ask__hint { display: none; }
+.dr-ask--tucked .dr-ask__float { animation: none; }
+.dr-ask--tucked { bottom: 0; }
+
+/* ---- Ranger Zero's parts ---- */
+.rz * { transform-box: fill-box; transform-origin: center; }
+.rz .rz-hatpos { transform-box: view-box; transform-origin: 0 0; }
+.rz-lens, .rz-eyes-happy, .rz-bang, .rz-hmm, .rz-brows { display: none; }
+
+/* Looking toward the pointer: nearer parts move further. */
+.rz-face { transform: translate(calc(var(--dr-px, 0) * 5px), calc(var(--dr-py, 0) * 3.5px)); transition: transform .14s ease-out; }
+.rz-glint { transform: translate(calc(var(--dr-px, 0) * 1.6px), calc(var(--dr-py, 0) * 1.6px)); transition: transform .14s ease-out; }
+.rz-badge { transform: translate(calc(var(--dr-px, 0) * 3px), calc(var(--dr-py, 0) * 1.5px)); transition: transform .14s ease-out; }
+.rz-hat { translate: calc(var(--dr-px, 0) * 2.5px) calc(var(--dr-py, 0) * 2px); rotate: calc(var(--dr-px, 0) * 2.5deg); transition: translate .14s ease-out, rotate .14s ease-out; animation: rz-hat 3.4s ease-in-out infinite; }
+.rz-body { translate: calc(var(--dr-px, 0) * 1px) 0; transition: translate .14s ease-out; animation: rz-breathe 3.4s ease-in-out infinite; transform-origin: 50% 100%; }
+
+.rz-eye { animation: rz-blink 4.6s infinite; }
+.rz-led { animation: rz-led 2.4s infinite; }
+.rz-led:nth-child(2) { animation-delay: .25s; }
+.rz-led:nth-child(3) { animation-delay: .5s; }
+.rz-arm--l { transform-origin: 90% 10%; animation: rz-swing 3.4s ease-in-out infinite; }
+.rz-arm--r { transform-origin: 5% 30%; animation: rz-swing-r 3.4s ease-in-out infinite; }
+.rz-foot--l { animation: rz-toe 3.4s ease-in-out infinite; }
+.rz-foot--r { animation: rz-toe 3.4s ease-in-out infinite reverse; }
+.rz-sparks { animation: rz-spark 2.6s ease-in-out infinite; }
+.rz-tongue, .rz-smile { transform-origin: 50% 0; }
+
+/* A wave on hover and while he says his landing line; the mouth moves too. */
+/* He waves the arm away from the speech bubble, so the wave is not hidden. */
+.dr-ask__launcher:hover .rz-arm--l, .dr-ask--talking .rz-arm--l { animation: rz-wave .7s ease-in-out infinite; }
+.dr-ask--talking .rz-smile { animation: rz-talk .32s ease-in-out infinite; }
+.dr-ask--talking .rz-tongue { animation: rz-talk .32s ease-in-out infinite; }
+
+/* Expressions in the chat header. */
+[data-pose="scanning"] .rz-lens { display: inline; animation: rz-scan 1s ease-in-out infinite; transform-origin: 60% 90%; }
+[data-pose="scanning"] .rz-eyes { animation: rz-dart 1s ease-in-out infinite; }
+[data-pose="scanning"] .rz-led { animation-duration: .6s; }
+[data-pose="verified"] .rz-eyes { display: none; }
+[data-pose="verified"] .rz-eyes-happy { display: inline; }
+[data-pose="verified"] .rz-check { stroke-dasharray: 24; animation: rz-draw .5s ease-out both; }
+[data-pose="verified"] .rz-badge { animation: rz-pop .5s ease-out; }
+[data-pose="needs-you"] .rz-check, [data-pose="needs-you"] .rz-smile, [data-pose="needs-you"] .rz-tongue { display: none; }
+[data-pose="needs-you"] .rz-bang, [data-pose="needs-you"] .rz-hmm, [data-pose="needs-you"] .rz-brows { display: inline; }
+[data-pose="needs-you"] .rz-badge { animation: rz-pop .5s ease-out; }
+
+@keyframes rz-blink { 0%, 44%, 48%, 100% { transform: scaleY(1); } 46% { transform: scaleY(.08); } }
+@keyframes rz-led { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes rz-hat { 0%, 100% { transform: translateY(0); } 55% { transform: translateY(-1.6px); } }
+@keyframes rz-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.012, .985); } }
+@keyframes rz-swing { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(5deg); } }
+@keyframes rz-swing-r { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-5deg); } }
+@keyframes rz-toe { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-4deg); } }
+@keyframes rz-spark { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.85); } }
+@keyframes rz-wave { 0%, 100% { transform: translate(-2px, -40px) rotate(24deg); } 50% { transform: translate(-10px, -42px) rotate(-14deg); } }
+@keyframes rz-talk { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.55); } }
+@keyframes rz-scan { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+@keyframes rz-dart { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
+@keyframes rz-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes rz-pop { 0% { transform: scale(1); } 45% { transform: scale(1.22); } 100% { transform: scale(1); } }
 
 .dr-ask__panel {
   display: flex;
@@ -127,24 +213,16 @@
 .dr-ask__head strong { display: block; font-size: .85rem; }
 .dr-ask__head span { color: var(--dr-ask-mint); font-size: .65rem; }
 
-.dr-ask__posebox {
-  flex: none;
-  width: 3.4rem;
-  height: 3.4rem;
-  perspective: 16rem;
-  transform: rotateX(var(--dr-rx, 0deg)) rotateY(var(--dr-ry, 0deg));
-  transition: transform .18s ease-out;
-}
-
 .dr-ask__pose {
-  height: 100%;
-  width: 100%;
-  object-fit: contain;
+  flex: none;
+  width: 3.6rem;
+  height: 3.6rem;
+  margin: -.2rem 0;
   filter: drop-shadow(0 .2rem .25rem rgba(0, 0, 0, .35));
 }
 
-.dr-ask__pose--pop { animation: dr-ask-spin .55s ease-out; }
-.dr-ask__pose--busy { animation: dr-ask-scan .7s ease-in-out infinite; }
+.dr-ask__pose svg { overflow: hidden; }
+.dr-ask__pose--pop { animation: dr-ask-hop .4s ease-out; }
 
 .dr-ask__close {
   border: 0;
@@ -273,22 +351,30 @@
 
 @keyframes dr-ask-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-.4rem); } }
 @keyframes dr-ask-shadow { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.72); opacity: .55; } }
-@keyframes dr-ask-sway { 0%, 100% { transform: rotateY(-14deg); } 50% { transform: rotateY(14deg); } }
-@keyframes dr-ask-spin { 0% { transform: rotateY(-180deg) scale(.8); opacity: .2; } 100% { transform: rotateY(0) scale(1); opacity: 1; } }
+@keyframes dr-ask-hop { 0% { transform: translateY(0); } 40% { transform: translateY(-5px); } 100% { transform: translateY(0); } }
 @keyframes dr-ask-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes dr-ask-scan { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
 @keyframes dr-ask-dot { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
 
+/* Below the width where the side navigation disappears he stands over the
+   text, so he is smaller there. */
+@media (max-width: 76.1875em) {
+  .dr-ask__stage { width: 4rem; height: 5rem; }
+  .dr-ask__tuck { left: 3.4rem; bottom: 4.4rem; }
+  .dr-ask__hint { margin-bottom: 1.8rem; }
+}
+
 @media (max-width: 600px) {
-  .dr-ask { right: .5rem; bottom: .5rem; }
+  .dr-ask { left: .5rem; bottom: .5rem; }
   .dr-ask__hint { display: none; }
-  .dr-ask__stage { width: 3.8rem; height: 4.5rem; }
+  .dr-ask--talking .dr-ask__hint { display: block; max-width: calc(100vw - 6rem); }
+  .dr-ask__tuck { opacity: 1; }
   .dr-ask__panel { width: calc(100vw - 1rem); height: min(32rem, calc(100vh - 4.5rem)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dr-ask__float, .dr-ask__sway, .dr-ask__shadow, .dr-ask__panel, .dr-ask__msg, .dr-ask__pose--pop, .dr-ask__pose--busy, .dr-ask__dots span { animation: none; }
-  .dr-ask__figure, .dr-ask__posebox { transition: none; transform: none; }
+  .dr-ask__float, .dr-ask__shadow, .dr-ask__panel, .dr-ask__msg, .dr-ask__pose--pop, .dr-ask__dots span { animation: none; }
+  .rz * { animation: none !important; transition: none !important; }
+  .dr-ask__stage, .dr-ask__hint { transition: none; }
 }
 
 @media print { .dr-ask { display: none; } }
