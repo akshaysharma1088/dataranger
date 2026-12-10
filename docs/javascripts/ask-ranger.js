@@ -666,9 +666,11 @@
 
     /* The landing line: said once per page per visit, a moment after the
      * page settles, and withdrawn after a few seconds or at the first scroll
-     * or key press. Not said when the chat is open or motion is reduced. */
+     * or key press. Not said when the chat is open or he is tucked away.
+     * People who asked for less motion still get the line, since it is text;
+     * the stylesheet keeps him still while he says it. */
     const greet = () => {
-      if (state.open || reduced || root.classList.contains("dr-ask--tucked")) return;
+      if (state.open || root.classList.contains("dr-ask--tucked")) return;
       const page = location.pathname.startsWith(BASE.pathname) ? location.pathname.slice(BASE.pathname.length).replace(/index\.html$/, "") : null;
       if (page === null) return;
       state.greeted = state.greeted || [];
