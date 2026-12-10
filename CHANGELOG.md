@@ -2,8 +2,14 @@
 
 ## Unreleased
 
+## 0.9.2 (2026-12-10)
+
+A documentation and examples release. The engine is the same as 0.9.1: upgrading changes nothing about how a patrol detects, fixes or escalates. What is new is on the documentation site and in the examples.
+
 - **Ask Ranger Zero on the documentation site.** A helper in the corner of every page answers questions from the docs: how to install DataRanger, what a patrol does, how it fits Snowflake, dbt, GitHub Actions and MCP. It ranks the site's own paragraphs against the question in the browser and shows the best one with a link to its page, so it is not a language model, needs no server or key, and sends nothing anywhere. When the docs do not cover a question it says so and points to the FAQ and GitHub. The mascot stands in the lower-left corner. He is drawn in parts, so he blinks, looks toward the pointer, waves when he says his line about the page you land on, searches with a magnifying glass, smiles on an answer and looks worried when the docs have none. When you click him he says the page's line aloud, using a voice built into your device; a speaker button in the chat header turns the voice off. He never makes a sound before a click. A small x tucks him down to his hat; a click brings him back. People who ask their system for less motion get a still mascot that still says his line.
 - The FAQ gained five entries that people ask and the docs did not answer in one place: whether DataRanger is free, what it works with, how well it works, who maintains it, and who Ranger Zero is.
+- **A scheduled patrol on GitLab CI** (#103, #159, contributed by @devsoniclk). `examples/scheduled/gitlab-ci.yml` installs the released package, runs a patrol on a schedule or by hand, keeps the dashboard and audit log as job artifacts, and marks the job as a warning when an incident needs a person. It sits next to the GitHub Actions version, which is now pinned to the released package (#160).
+- Test: a Snowflake apply that fails after one statement has succeeded rolls back and never commits (#157).
 
 ## 0.9.1 (2026-12-05)
 
