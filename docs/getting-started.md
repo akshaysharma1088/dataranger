@@ -7,7 +7,7 @@ pip install dataranger
 dataranger demo
 ```
 
-The demo patrols a sample payments table with planted problems and writes a report you open in a browser. It runs locally in a few seconds, with no account or API key.
+The demo patrols a sample payments table with planted problems and writes a report you open in a browser. It runs locally in a few seconds, with no account or API key. Add --open to have it open the dashboard for you when it finishes (available from the next release).
 
 ![Installing DataRanger, running the demo, and opening a fixed incident in the report](https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/demo.gif)
 

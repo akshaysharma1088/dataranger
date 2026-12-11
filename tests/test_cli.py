@@ -88,3 +88,48 @@ def test_patrol_quiet_with_json_is_refused(tmp_path, capsys):
         main(["patrol", *_patrol_files(tmp_path, planted=False), "--quiet", "--json"])
     assert exc.value.code == 2
     assert "--quiet" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("open_report", [False, True])
+def test_demo_opens_dashboard_only_when_requested(tmp_path, monkeypatch, open_report):
+    import webbrowser
+
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "report with spaces"
+    dashboard = out / "dashboard.html"
+    opened = []
+
+    def open_browser(url):
+        assert dashboard.is_file()
+        opened.append(url)
+        return True
+
+    monkeypatch.setattr(webbrowser, "open", open_browser)
+    args = ["demo", "--out", out.name]
+    if open_report:
+        args.append("--open")
+    assert main(args) == 0
+    assert dashboard.is_file()
+    assert opened == ([dashboard.as_uri()] if open_report else [])
+
+
+@pytest.mark.parametrize("failure", ["false", "browser-error", "os-error"])
+def test_demo_open_failure_is_nonfatal(tmp_path, monkeypatch, capsys, failure):
+    import webbrowser
+
+    out = tmp_path / "report"
+    dashboard = out / "dashboard.html"
+
+    def open_browser(url):
+        assert dashboard.is_file()
+        assert url == dashboard.as_uri()
+        if failure == "browser-error":
+            raise webbrowser.Error("No browser")
+        if failure == "os-error":
+            raise OSError("No browser")
+        return False
+
+    monkeypatch.setattr(webbrowser, "open", open_browser)
+    assert main(["demo", "--out", str(out), "--open"]) == 0
+    assert dashboard.is_file()
+    assert str(dashboard) in capsys.readouterr().err

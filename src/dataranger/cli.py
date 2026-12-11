@@ -78,6 +78,20 @@ def duckdb_error():
     return duckdb.Error
 
 
+def _open_dashboard(out):
+    """Open the finished report, without making browser availability a requirement."""
+    import webbrowser
+    from pathlib import Path
+
+    dashboard = Path(out).resolve() / "dashboard.html"
+    try:
+        opened = webbrowser.open(dashboard.as_uri())
+    except (webbrowser.Error, OSError):
+        opened = False
+    if not opened:
+        print(f"Could not open a browser; open {dashboard} manually.", file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="dataranger", description=__doc__)
     parser.add_argument("--version", action="version", version=f"dataranger {__version__}")
@@ -90,6 +104,7 @@ def main(argv=None):
     dm = sub.add_parser("demo", help="patrol a generated table with planted problems and write the report")
     dm.add_argument("--out", default="dataranger-demo")
     dm.add_argument("--seed", type=int, default=7)
+    dm.add_argument("--open", action="store_true", help="open the generated dashboard in your browser")
     dm.add_argument("--runbooks", metavar="FOLDER", default=None,
                     help="a folder of fix procedures to show next to the incidents (try examples/runbooks)")
     pt = sub.add_parser("patrol", help="patrol your own tables: DuckDB, CSV/Parquet files, Snowflake or dbt models")
@@ -343,6 +358,8 @@ def main(argv=None):
                 print(f"dataranger: note: {note}", file=sys.stderr)
         write_outputs(res, Path(args.out), "DataRanger demo patrol", table="demo.payments_daily")
         print_summary(res, args.out)
+        if args.open:
+            _open_dashboard(args.out)
         return 0
     if args.command == "patrol":
         from pathlib import Path
