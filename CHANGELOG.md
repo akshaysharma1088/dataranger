@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Search box on the dashboard incident list** (#173). `patrol` and `demo` dashboards now include a search field above the incident list to filter by partition date, segment, or problem name within the selected tab.
+
 ## 0.9.2 (2026-12-10)
 
 A documentation and examples release. The engine is the same as 0.9.1: upgrading changes nothing about how a patrol detects, fixes or escalates. What is new is on the documentation site and in the examples.
