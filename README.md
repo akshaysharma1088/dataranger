@@ -451,7 +451,7 @@ sent anywhere. When the docs do not cover a question he says so and points you t
 
 ## Contributing
 
-Contributions are welcome. Issues labelled [good first issue](https://github.com/akshaysharma1088/dataranger/labels/good%20first%20issue) are small and come with clear steps; see [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
+Contributions are welcome. Issues labelled [good first issue](https://github.com/akshaysharma1088/dataranger/labels/good%20first%20issue) are small and come with clear steps; see [CONTRIBUTING.md](CONTRIBUTING.md) to get started. New here? The list of open starter tasks is in [Start here](https://github.com/akshaysharma1088/dataranger/issues/175).
 
 ## Citing
 
