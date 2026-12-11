@@ -6,6 +6,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# One docs run at a time per branch. When merges land close together, a run in progress finishes,
+# the newest waiting run goes next, and older waiting runs are dropped. Without this, two deploys
+# start at once and the older one waits on GitHub Pages until it times out.
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
