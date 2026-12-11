@@ -35,10 +35,10 @@ only by monitors in 24%. <b>DataRanger kept it under 1%</b> while handling 59% o
 
 ```bash
 pip install dataranger
-dataranger demo
+dataranger demo --open
 ```
 
-The demo patrols a sample payments table with planted problems and writes a report you open in a browser. It runs locally in a few seconds, with no account or API key.
+The demo patrols a sample payments table with planted problems and writes a report. With `--open`, it opens the generated dashboard in your browser. If a browser is unavailable, open `dataranger-demo/dashboard.html` manually. Omit `--open` to generate the report without launching a browser. It runs locally in a few seconds, with no account or API key.
 
 <p align="center"><sub>Works with Snowflake · dbt · DuckDB · CSV and Parquet files · GitHub Actions · MCP</sub></p>
 
