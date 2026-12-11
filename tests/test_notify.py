@@ -161,3 +161,40 @@ def test_discord_summary_over_the_limit_is_cut_at_a_line_break_with_a_count():
 def test_slack_payload_is_not_shortened():
     text = "x\n" * 3000
     assert payload("https://hooks.slack.com/services/T/B/x", text) == {"text": text}
+
+
+def test_google_chat_renders_plain_lines_without_table_pipes():
+    url = "https://chat.googleapis.com/v1/spaces/AAAA/messages?key=k&token=t"
+    text = "\n".join([
+        "## DataRanger patrol: `payments`",
+        "",
+        "**2 incidents** across 2 days: **1 need a person**.",
+        "",
+        "### Needs a person",
+        "",
+        "| Partition | Problems | Best-supported fix |",
+        "|---|---|---|",
+        "| 2026-03-01 | nulls | dedupe |",
+    ])
+    body = payload(url, text)
+    assert set(body) == {"text"}
+    rendered = body["text"]
+    assert "|" not in rendered
+    assert "*DataRanger patrol: `payments`*" in rendered
+    assert "*2 incidents* across 2 days: *1 need a person*." in rendered
+    assert "- 2026-03-01 — nulls — dedupe" in rendered
+
+
+def test_google_chat_summary_over_the_limit_is_cut_at_a_line_break_with_a_count():
+    url = "https://chat.googleapis.com/v1/spaces/AAAA/messages?key=k&token=t"
+    rows = [f"| 2026-01-{day:02d} | missing_rows, nulls | dedupe_by_key |" for day in range(1, 31)] * 5
+    text = "\n".join(["## DataRanger patrol", "", "| Partition | Problems | Best-supported fix |", "|---|---|---|"] + rows)
+    body = payload(url, text)
+    assert set(body) == {"text"}
+    rendered = body["text"]
+    assert len(rendered) <= 4096
+    assert "|" not in rendered
+    head, last = rendered.rsplit("\n", 1)
+    kept = sum(line.startswith("- 2026-01-") for line in head.splitlines())
+    assert kept > 0
+    assert last == f"... {len(rows) - kept} more partitions left out, see the report."

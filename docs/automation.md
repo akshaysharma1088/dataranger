@@ -47,3 +47,14 @@ The same inputs work for DuckDB (`db`, `table`, `ref-table`, `manifest-table`) a
 ## Airflow
 
 Use the [daily patrol DAG example](https://github.com/akshaysharma1088/dataranger/tree/main/examples/airflow). Begin with a read-only connection and review generated reports before considering changes to production workflows.
+
+## Webhook notifications
+
+Pass `--notify-webhook URL` (or set `DATARANGER_WEBHOOK`) to post the patrol summary to chat whenever an incident needs a person. Add `--notify-always` to also post when nothing needs a person.
+
+Supported incoming webhooks (detected automatically from the URL host):
+
+- **Slack** and classic **Microsoft Teams** connectors (`{"text": ...}`)
+- **Microsoft Teams Workflows** (`.logic.azure.com`, `.powerplatform.com` — sent as an Adaptive Card)
+- **Discord** (`discord.com`, `discordapp.com` — sent as `{"content": ...}`, cut at 2,000 characters)
+- **Google Chat** (`chat.googleapis.com` — sent as `{"text": ...}` with plain-line formatting instead of Markdown tables, cut at 4,096 characters)
