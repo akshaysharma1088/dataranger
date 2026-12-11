@@ -37,7 +37,7 @@ gate_threshold = _bounded_float("threshold", 0.0, 0.5, include_low=True)
 probability = {name: _bounded_float(name, 0.0, 1.0, include_low=False) for name in ("alpha", "delta")}
 
 
-def print_summary(res, out, json_output=False, metadata_report=None):
+def print_summary(res, out, json_output=False, metadata_report=None, quiet=False):
     n = {d: sum(r["decision"] == d for r in res.incidents)
          for d in ("auto-fixed", "no action needed", "escalate", "still open")}
     if json_output:
@@ -60,6 +60,8 @@ def print_summary(res, out, json_output=False, metadata_report=None):
                                    for r in res.incidents if r.get("runbooks")]
         print(json.dumps(payload))
         return
+    if quiet and not (n["escalate"] or n["still open"]):
+        return  # a nightly job wants an empty log when no incident needs a person
     still_open = f", {n['still open']} still waiting on late data" if n["still open"] else ""
     print(f"{len(res.incidents)} incidents: {n['auto-fixed']} fixed, {n['no action needed']} checked and left alone, "
           f"{n['escalate']} for you{still_open}. Report: {out}/dashboard.html")
@@ -137,6 +139,9 @@ def main(argv=None):
         "the matching sections as written. Runs locally and changes no decision. PDFs need the runbooks extra"))
     pt.add_argument("--out", default="dataranger-report")
     pt.add_argument("--json", action="store_true", help="print only a machine-readable JSON summary")
+    pt.add_argument("--quiet", action="store_true", help=(
+        "print nothing to stdout unless an incident needs review (for cron and CI logs); "
+        "notes and errors on stderr stay, and the exit code does not change"))
     pt.add_argument("--summary-md", metavar="PATH", help="also append a Markdown summary to this file (for CI job summaries)")
     pt.add_argument("--fail-on-escalate", action="store_true", help="exit with code 2 if any incident needs review")
     pt.add_argument("--notify-webhook", metavar="URL", default=None,
@@ -343,6 +348,8 @@ def main(argv=None):
         from pathlib import Path
         from .connectors import sql
         from .patrol import DEFAULT_LAMBDA, Mapping, from_duckdb, from_files, patrol, write_outputs
+        if args.quiet and args.json:
+            parser.error("patrol: --quiet and --json both control stdout; use one")
         table_given = [args.table, args.ref_table, args.manifest_table]
         file_given = [args.facts_file, args.ref_file, args.manifest_file]
         chosen = [name for name, on in (("--db", bool(args.db)), ("--snowflake", args.snowflake is not None),
@@ -433,7 +440,7 @@ def main(argv=None):
             from .summary import markdown
             with open(args.summary_md, "a", encoding="utf-8") as f:
                 f.write(markdown(res, table, report=str(Path(args.out) / "dashboard.html")))
-        print_summary(res, args.out, json_output=args.json, metadata_report=meta_report)
+        print_summary(res, args.out, json_output=args.json, metadata_report=meta_report, quiet=args.quiet)
         escalated = any(r["decision"] == "escalate" for r in res.incidents)
         webhook = args.notify_webhook or os.environ.get("DATARANGER_WEBHOOK")
         if webhook and (escalated or args.notify_always):
