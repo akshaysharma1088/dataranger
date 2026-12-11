@@ -225,10 +225,10 @@ def patrol_duckdb(
 
 
 def patrol_files(
-        facts_file: Annotated[str, Field(description="Path to the fact table as .csv, .tsv, .parquet or .pq. One row per event, partitioned by a date column.")],
-        ref_file: Annotated[str, Field(description="Path to the reference table that fact rows point to (for example customers), as .csv, .tsv, .parquet or .pq.")],
+        facts_file: Annotated[str, Field(description="Path to the fact table as .csv, .tsv, .parquet, .pq, .jsonl or .ndjson. One row per event, partitioned by a date column.")],
+        ref_file: Annotated[str, Field(description="Path to the reference table that fact rows point to (for example customers), as .csv, .tsv, .parquet, .pq, .jsonl or .ndjson.")],
         manifest_file: Annotated[str, Field(description=(
-            "Path to the source system's control totals as .csv, .tsv, .parquet or .pq: one row per date and "
+            "Path to the source system's control totals as .csv, .tsv, .parquet, .pq, .jsonl or .ndjson: one row per date and "
             "segment, with the date column, the segment column ('*' = whole day), n (row count) and amount (sum)."))],
         out_dir: OutDir = None, key: Key = "txn_id", reference: Reference = "customer_id",
         ref_key: RefKey = "customer_id", date: DateCol = "txn_date", segment: Segment = "channel",
