@@ -56,6 +56,10 @@ h1{font-size:30px;line-height:1.1;margin:0;font-weight:600}.sub{color:var(--ridg
 .tabs{display:flex;border-bottom:1px solid var(--line);overflow-x:auto}
 .tabs button{border:0;background:none;padding:11px 12px;color:var(--ridge);font-size:14px;white-space:nowrap;border-bottom:2px solid transparent}
 .tabs button[aria-selected="true"]{color:var(--ink);font-weight:600;border-bottom-color:var(--canopy)}
+.search-wrap{padding:8px 10px;border-bottom:1px solid var(--line);background:var(--surface)}
+.search{width:100%;font:inherit;font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--fog);color:var(--ink)}
+.search::placeholder{color:var(--ridge)}
+.search:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .list{list-style:none;margin:0;padding:0;max-height:560px;overflow:auto}
 .item{display:grid;grid-template-columns:14px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:11px 14px;color:var(--ink)}
 .item:hover{background:var(--moss)}.item[aria-current="true"]{background:var(--moss);box-shadow:inset 3px 0 0 var(--canopy)}
@@ -99,7 +103,7 @@ h3{font-size:16px;margin:18px 0 8px;font-weight:600}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
 @media print{:root:root:root{--spruce:#1d332c;--canopy:#2c6a4d;--moss:#e3eee6;--blaze:#d9a21b;--blaze-soft:#fbf1d6;--ember:#b8432f;
 --fog:#ffffff;--surface:#ffffff;--ink:#000000;--ridge:#3d4743;--line:#b9c2bd;color-scheme:light}
-body{background:#fff;font-size:11pt}.app{display:block;min-height:0}.side,.toast,.actions,.tabs{display:none}main{padding:0}.work{display:block}
+body{background:#fff;font-size:11pt}.app{display:block;min-height:0}.side,.toast,.actions,.tabs{display:none}.search-wrap{display:none}main{padding:0}.work{display:block}
 .trail,.summary,.gatebox,.item,.detail,.facts,.cands tr{break-inside:avoid;page-break-inside:avoid}.detail{margin-top:16px}
 .mark,.stop b,.legend i,.badge,.gap i,.chip{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 main a[href]:not([href^="#"])::after{content:" (" attr(href) ")";font-size:.85em;word-break:break-all}}
@@ -145,10 +149,19 @@ function trail(){const days=D.meta.days, el=document.getElementById('path'), byD
  el.querySelectorAll('button.stop').forEach(b=>b.onclick=()=>{select(+b.dataset.i,true)});
  document.getElementById('t0').textContent=fmtDate(days[0]);document.getElementById('t1').textContent=fmtDate(days[days.length-1])}
 
-function list(){const ul=document.getElementById('list');const rows=inc.filter(r=>tab==='all'||r.k===tab);
+function hay(r){const ctx=r.context||{};
+ const dets=(r.detectors||['schema_contract']).flatMap(a=>[a,ALERT[a]||a]);
+ const segs=[r.segment,r.channel,r.category];
+ (ctx.alerts||[]).forEach(a=>segs.push(a.channel,a.segment,a.value));
+ Object.entries(ctx.channels||{}).forEach(([k,v])=>{if(v&&(v.rows!==v.source_rows||Math.abs((v.amount??0)-(v.source_amount??0))>0.005))segs.push(k)});
+ if(r.chosen&&r.chosen.fix){const p=parse(r.chosen.fix).p;segs.push(p.channel,p.segment,p.value)}
+ return [r.partition,fmtDate(r.partition),...segs,...dets].filter(Boolean).join(' ').toLowerCase()}
+function matches(r,q){if(!q)return true;const h=hay(r);return q.split(/\s+/).filter(Boolean).every(t=>h.includes(t))}
+function list(){const ul=document.getElementById('list');const q=(document.getElementById('search')?.value||'').trim().toLowerCase();
+ const rows=inc.filter(r=>(tab==='all'||r.k===tab)&&matches(r,q));
  ul.innerHTML=rows.length?rows.map(r=>`<li><button class="item" data-i="${r.i}" aria-current="${r.i===sel}"><span class="mark ${r.k}"></span>
   <span><span class="d">${fmtDate(r.partition)}</span><span class="a">${(r.detectors||['schema_contract']).map(a=>ALERT[a]||a).slice(0,2).join(', ')}</span></span>
-  <span class="state">${r.state||''}</span></button></li>`).join(''):`<li class="empty">${tab==='escalate'?'Nothing needs you. The patrol handled every incident on its own or found nothing wrong.':'No incidents here.'}</li>`;
+  <span class="state">${r.state||''}</span></button></li>`).join(''):`<li class="empty">${q?'No incidents match.':(tab==='escalate'?'Nothing needs you. The patrol handled every incident on its own or found nothing wrong.':'No incidents here.')}</li>`;
  ul.querySelectorAll('.item').forEach(b=>b.onclick=()=>select(+b.dataset.i))}
 
 function why(r){const c=r.chosen;const ctx=r.context||{};
@@ -199,6 +212,9 @@ function select(i,fromTrail){sel=i;const r=inc.find(x=>x.i===i);if(fromTrail&&r&
 function tabs(){document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab))}
 function render(){summary();trail();list();detail()}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;tabs();list()});
+const sEl=document.getElementById('search');
+if(sEl){sEl.addEventListener('input',list);sEl.addEventListener('search',list);
+ sEl.addEventListener('keydown',e=>{if(e.key==='Escape'&&sEl.value){sEl.value='';list()}})}
 tabs();render();
 """
 
@@ -247,6 +263,7 @@ def render(incidents: list[dict], title: str, run_date: str, meta: dict | None =
 <div class="work"><section class="queue" aria-label="Incidents"><div class="tabs" role="tablist">
 <button role="tab" data-tab="escalate">Needs you <em></em></button><button role="tab" data-tab="fixed">Fixed <em></em></button>
 <button role="tab" data-tab="benign">Left alone <em></em></button><button role="tab" data-tab="open">Waiting <em></em></button><button role="tab" data-tab="all">All <em></em></button></div>
+<div class="search-wrap"><input class="search" id="search" type="search" autocomplete="off" placeholder="Filter by date, segment, or problem…" aria-label="Filter incidents by date, segment, or problem"></div>
 <ul class="list" id="list"></ul></section><section class="detail" id="detail" aria-live="polite"></section></div>
 </main></div><div class="toast" id="toast" role="status"></div>
 <script type="application/json" id="data">{data}</script><script>{JS}</script></body></html>"""
