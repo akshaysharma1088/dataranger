@@ -17,7 +17,8 @@
 <p align="center">
   <a href="https://akshaysharma1088.github.io/dataranger/"><b>Documentation</b></a> ·
   <a href="https://akshaysharma1088.github.io/dataranger/getting-started/">Quickstart</a> ·
-  <a href="https://akshaysharma1088.github.io/dataranger/playground/">Playground</a>
+  <a href="https://akshaysharma1088.github.io/dataranger/playground/">Playground</a> ·
+  <a href="#questions-ask-ranger-zero">Ask Ranger Zero</a>
 </p>
 
 <p align="center">
@@ -436,6 +437,17 @@ On DQ-Repair (250 synthetic instances, 6,600 incidents, 100 calibration and test
 | Verified, calibrated for alpha = 5% | 79.3% | 3.91% | 61.1% |
 
 These are benchmark numbers on synthetic data, not results from a production system. The full write-up, with language models as proposers, TPC-DS, drift, cost, the Hospital, Flights and Beers datasets, the limits of the guarantee and how to reproduce every table, is in [docs/benchmarks.md](https://github.com/akshaysharma1088/dataranger/blob/main/docs/benchmarks.md).
+
+## Questions? Ask Ranger Zero
+
+The [documentation site](https://akshaysharma1088.github.io/dataranger/) has a helper in the corner of every page. Ask how to
+install DataRanger, what a patrol does with your tables, or how it fits Snowflake, dbt, GitHub Actions and MCP, and he shows
+the passage that answers it with a link to the page.
+
+He is not a language model. He searches the docs in your browser, so there is no server and no key, and nothing you type is
+sent anywhere. When the docs do not cover a question he says so and points you to the FAQ and GitHub.
+
+![Ranger Zero answering a question on the documentation site](https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/ask-ranger-zero.gif)
 
 ## Contributing
 
