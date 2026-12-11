@@ -25,7 +25,7 @@ pip install dataranger
 dataranger demo                 # patrol a sample table with planted problems; opens as dataranger-demo/dashboard.html
 ```
 
-On Windows, if `dataranger` is "not recognized" after installing, run it as `python -m dataranger` instead.
+On Windows, if `dataranger` is "not recognized" after installing, run it as `python -m dataranger` instead. If you hit an error while pointing DataRanger at your own tables, see the [troubleshooting guide](troubleshooting.md).
 
 On your own DuckDB tables (a fact table partitioned by date, a reference table, and the source's control totals):
 

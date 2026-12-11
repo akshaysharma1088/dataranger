@@ -6,7 +6,7 @@
 
 **Do matching totals prove each row is correct?** No. Aggregate equality cannot detect all row-level errors. See the [user guide](guide.md) for optional evidence and limitations.
 
-**What if the CLI is not recognized on Windows?** Try `python -m dataranger`.
+**What if the CLI is not recognized on Windows?** Try `python -m dataranger`. For common CLI errors and fixes, see the [troubleshooting guide](troubleshooting.md).
 
 **Does BigQuery work?** Experimental; the README notes testing with a stand-in client.
 
