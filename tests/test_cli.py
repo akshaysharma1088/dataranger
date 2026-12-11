@@ -1,3 +1,5 @@
+import pytest
+
 from dataranger import __version__
 from dataranger.cli import main
 
@@ -44,3 +46,45 @@ def test_patrol_reads_schema_qualified_tables(tmp_path):
     from dataranger.patrol import from_duckdb
     facts, refs, man = from_duckdb(db, "transactions", "customers", "manifest")
     assert len(facts) == len(case.warehouse["transactions"])
+
+
+
+def _patrol_files(tmp_path, planted):
+    """Write a two-day warehouse whose control totals match, or are wrong on day 2."""
+    import pandas as pd
+
+    tx = pd.DataFrame({
+        "txn_id": [1, 2, 3, 4],
+        "txn_date": pd.to_datetime(["2026-03-01", "2026-03-01", "2026-03-02", "2026-03-02"]),
+        "customer_id": [1, 2, 1, 2], "channel": ["web"] * 4, "category": ["a"] * 4,
+        "amount": [10.0, 20.0, 10.0, 20.0],
+    })
+    man = pd.DataFrame({
+        "txn_date": pd.to_datetime(["2026-03-01", "2026-03-02"]), "channel": ["*", "*"],
+        "n": [2, 2], "amount": [30.0, 60.0 if planted else 30.0],
+    })
+    facts, refs, manifest = tmp_path / "t.csv", tmp_path / "r.csv", tmp_path / "m.csv"
+    tx.to_csv(facts, index=False)
+    pd.DataFrame({"customer_id": [1, 2]}).to_csv(refs, index=False)
+    man.to_csv(manifest, index=False)
+    return ["--facts-file", str(facts), "--ref-file", str(refs), "--manifest-file", str(manifest),
+            "--out", str(tmp_path / "report"), "--lateness-days", "100000"]
+
+
+def test_patrol_quiet_keeps_stdout_empty_when_nothing_needs_review(tmp_path, capsys):
+    # A nightly job wants an empty log when there is nothing to do.
+    assert main(["patrol", *_patrol_files(tmp_path, planted=False), "--quiet"]) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_patrol_quiet_still_prints_the_summary_when_an_incident_escalates(tmp_path, capsys):
+    assert main(["patrol", *_patrol_files(tmp_path, planted=True), "--quiet"]) == 0
+    out = capsys.readouterr().out
+    assert "incidents:" in out and "for you" in out
+
+
+def test_patrol_quiet_with_json_is_refused(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["patrol", *_patrol_files(tmp_path, planted=False), "--quiet", "--json"])
+    assert exc.value.code == 2
+    assert "--quiet" in capsys.readouterr().err
