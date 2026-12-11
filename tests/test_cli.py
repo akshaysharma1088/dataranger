@@ -133,3 +133,89 @@ def test_demo_open_failure_is_nonfatal(tmp_path, monkeypatch, capsys, failure):
     assert main(["demo", "--out", str(out), "--open"]) == 0
     assert dashboard.is_file()
     assert str(dashboard) in capsys.readouterr().err
+
+
+def test_patrol_reads_jsonl_and_ndjson_identically_to_csv(tmp_path, capsys):
+    import json
+    import pandas as pd
+    from dataranger.patrol import from_files
+
+    facts_rows = [
+        {"txn_id": 1, "txn_date": "2026-03-01", "customer_id": 1, "channel": "web", "category": "a", "amount": 10.0},
+        {"txn_id": 2, "txn_date": "2026-03-01", "customer_id": 2, "channel": "web", "category": "a", "amount": 20.0},
+        {"txn_id": 3, "txn_date": "2026-03-02", "customer_id": 1, "channel": "web", "category": "a", "amount": 10.0},
+        {"txn_id": 4, "txn_date": "2026-03-02", "customer_id": 2, "channel": "web", "category": "a", "amount": 20.0},
+    ]
+    refs_rows = [{"customer_id": 1}, {"customer_id": 2}]
+    man_rows = [
+        {"txn_date": "2026-03-01", "channel": "*", "n": 2, "amount": 30.0},
+        {"txn_date": "2026-03-02", "channel": "*", "n": 2, "amount": 60.0},
+    ]
+
+    def write_jsonl(path, rows):
+        path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+    # CSV baseline
+    csv_out = tmp_path / "csv_report"
+    (tmp_path / "csv_in").mkdir(exist_ok=True)
+    csv_args = _patrol_files(tmp_path / "csv_in", planted=True)
+    csv_args[csv_args.index("--out") + 1] = str(csv_out)
+    assert main(["patrol", *csv_args, "--json"]) == 0
+    csv_summary = json.loads(capsys.readouterr().out)
+
+    # JSONL + NDJSON
+    jdir = tmp_path / "json_in"
+    jdir.mkdir()
+    facts_jl = jdir / "facts.jsonl"
+    refs_nd = jdir / "refs.ndjson"
+    man_jl = jdir / "totals.jsonl"
+    write_jsonl(facts_jl, facts_rows)
+    write_jsonl(refs_nd, refs_rows)
+    write_jsonl(man_jl, man_rows)
+
+    facts_df, refs_df, man_df = from_files(str(facts_jl), str(refs_nd), str(man_jl))
+    assert pd.api.types.is_numeric_dtype(facts_df["amount"])
+    assert pd.api.types.is_datetime64_any_dtype(facts_df["txn_date"]) or str(facts_df["txn_date"].iloc[0]) == "2026-03-01"
+    assert len(refs_df) == 2 and len(man_df) == 2
+
+    jsonl_out = tmp_path / "jsonl_report"
+    assert main([
+        "patrol",
+        "--facts-file", str(facts_jl),
+        "--ref-file", str(refs_nd),
+        "--manifest-file", str(man_jl),
+        "--out", str(jsonl_out),
+        "--lateness-days", "100000",
+        "--json",
+    ]) == 0
+    jsonl_summary = json.loads(capsys.readouterr().out)
+    assert jsonl_summary["incidents"] == csv_summary["incidents"]
+    assert jsonl_summary["incidents"] == 1
+
+
+def test_unsupported_file_extension_lists_jsonl_and_ndjson(tmp_path):
+    from dataranger.patrol import from_files
+    from dataranger.totals import build
+
+    bad = tmp_path / "facts.xml"
+    bad.write_text("<rows/>", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"\.jsonl.*\.ndjson"):
+        from_files(str(bad), str(bad), str(bad))
+    with pytest.raises(ValueError, match=r"\.jsonl.*\.ndjson"):
+        build(facts_file=str(bad))
+
+
+def test_totals_reads_jsonl_facts_file(tmp_path):
+    import json
+    from dataranger.totals import build
+
+    rows = [
+        {"txn_date": "2026-03-01", "channel": "web", "amount": 12.5},
+        {"txn_date": "2026-03-01", "channel": "app", "amount": 7.5},
+    ]
+    jl = tmp_path / "facts.jsonl"
+    jl.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    totals = build(facts_file=str(jl))
+    whole_day = totals[totals["channel"] == "*"].iloc[0]
+    assert whole_day["n"] == 2
+    assert whole_day["amount"] == pytest.approx(20.0)
