@@ -1,14 +1,15 @@
 # Exit codes and report files
 
-Reference for the process exit codes returned by `dataranger` and the files written to the report folder (`dataranger-report` by default, or the path passed to `--out`).
+Reference for the process exit codes returned by `dataranger` and the files written to the report folder (`dataranger-report/` by default for `patrol`, `dataranger-demo/` by default for `demo`, or the path passed to `--out`).
 
 ## Exit codes
 
-| Code | Meaning | When it happens |
-| --- | --- | --- |
-| `0` | Success | `patrol` finished with no escalated incidents, or without `--fail-on-escalate`. Also returned on success by `demo`, `totals`, `calibrate`, `bench`, `note`, `plan`, and `mcp`. |
-| `1` | Runtime or input error | Missing or unreadable input files, missing mapped columns, empty facts table, invalid `--labels` file in `calibrate`, `totals` trailer mismatch/error, or invalid `note` arguments. |
-| `2` | Escalation gate triggered or CLI usage error | `patrol --fail-on-escalate` when one or more incidents have `decision == "escalate"` (report files are still written before exiting), or invalid CLI flags / missing required arguments from `argparse`. |
+| Code | Meaning | When it happens | Example command |
+| --- | --- | --- | --- |
+| `0` | Success | `patrol` finished with no escalated incidents, or without `--fail-on-escalate`. Also returned on success by `demo`, `totals`, `calibrate`, `bench`, `note`, `plan`, and `mcp`. | `dataranger demo` |
+| `1` | Runtime or input error | Missing or unreadable input files, missing mapped columns, empty facts table, invalid `--labels` file in `calibrate`, `totals` trailer mismatch/error, or invalid `note` arguments. | `dataranger patrol --facts-file missing.csv --ref-file customers.csv --manifest-file control_totals.csv` |
+| `2` | Escalation gate triggered | `patrol --fail-on-escalate` when one or more incidents have `decision == "escalate"` (report files are still written before exiting). | `dataranger patrol --facts-file payments.csv --ref-file customers.csv --manifest-file control_totals.csv --key payment_id --reference customer_id --date booking_date --segment channel --amount amount --fail-on-escalate` |
+| `2` | CLI usage error | Invalid CLI flags or missing required arguments from `argparse` (no report or JSON summary is printed to `stdout`). | `dataranger patrol --unknown-flag` |
 
 !!! note "Webhook notifications"
     If `--notify-webhook` (or `DATARANGER_WEBHOOK`) fails to post, `dataranger` prints a note to `stderr` and keeps the patrol's exit code (`0` or `2`).
@@ -17,20 +18,28 @@ Reference for the process exit codes returned by `dataranger` and the files writ
 
 ```bash
 set +e
-dataranger patrol --dbt-model fct_payments --days 7 --quiet --fail-on-escalate --out patrol-report
+summary=$(dataranger patrol --dbt-model fct_payments --days 7 --json --fail-on-escalate --out patrol-report)
 rc=$?
 set -e
 
 case "$rc" in
   0) echo "Patrol clean or all incidents auto-fixed." ;;
-  2) echo "Patrol found escalated incidents; inspect patrol-report/dashboard.html." ;;
+  2)
+    if [ -n "$summary" ]; then
+      echo "Patrol found escalated incidents; inspect patrol-report/dashboard.html."
+      echo "$summary"
+    else
+      echo "CLI usage error (for example, a mistyped flag)."
+      exit "$rc"
+    fi
+    ;;
   *) echo "Patrol failed with runtime/input error ($rc)." ; exit "$rc" ;;
 esac
 ```
 
 ## Report files
 
-By default, `patrol` and `demo` write their outputs to `dataranger-report/` (override with `--out DIR`). Input tables are never modified in place.
+By default, `patrol` writes its outputs to `dataranger-report/` and `demo` writes to `dataranger-demo/` (override either with `--out DIR`). Input tables are never modified in place.
 
 | File | When written | Contents |
 | --- | --- | --- |

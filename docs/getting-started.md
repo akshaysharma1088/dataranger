@@ -63,7 +63,7 @@ Add `--key payment_id` (your primary key column) to also publish a hash total fo
 For scheduled jobs, add `--json` to either `patrol` command to print one JSON object with
 `incidents`, `auto_fixed`, `no_action`, `escalate`, and the `report` path. Add
 `--fail-on-escalate` to return exit code 2 when any incident needs review, or 0 otherwise.
-The flags work independently: `--fail-on-escalate` also works with the normal text summary.
+The flags work independently: `--fail-on-escalate` also works with the normal text summary. See the [exit codes and report files reference](reference.md) for all exit codes and generated report files.
 
 To hear about escalations without opening the report, add `--notify-webhook URL` (or set
 `DATARANGER_WEBHOOK`) with a Slack or Microsoft Teams incoming webhook. When at least one
