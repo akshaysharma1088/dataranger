@@ -47,6 +47,7 @@ nav:
   - Quickstart: getting-started.md
   - Playground: playground.md
   - User guide: guide.md
+  - Reference: reference.md
   - Integrations:
       - Snowflake: snowflake.md
       - dbt: dbt.md
