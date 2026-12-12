@@ -18,6 +18,7 @@
   <a href="https://akshaysharma1088.github.io/dataranger/"><b>Documentation</b></a> ·
   <a href="https://akshaysharma1088.github.io/dataranger/getting-started/">Quickstart</a> ·
   <a href="https://akshaysharma1088.github.io/dataranger/playground/">Playground</a> ·
+  <a href="https://akshaysharma1088.github.io/dataranger/existing-monitoring/">With existing monitoring</a> ·
   <a href="#questions-ask-ranger-zero">Ask Ranger Zero</a>
 </p>
 
