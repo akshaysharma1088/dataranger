@@ -44,7 +44,8 @@ Many landing zones receive files from systems you cannot query directly: mainfra
      --trailer-delimiter "," \
      --trailer-count-field 1 \
      --trailer-amount-field 2 \
-     --trailer-record-type "0:TRL" \
+     --trailer-record-type-field 0 \
+     --trailer-record-type-value TRL \
      --trailer-date 2026-03-15 \
      --out control_totals.csv
    ```
