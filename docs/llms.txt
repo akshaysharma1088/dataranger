@@ -1,0 +1,25 @@
+# DataRanger
+
+> Evidence-based data pipeline repair and independent verification. DataRanger detects data-quality incidents, tests candidate fixes on a copy against source control totals, and applies only fixes it can prove.
+
+## Core Links
+- Documentation Home: https://akshaysharma1088.github.io/dataranger/
+- Source Repository: https://github.com/akshaysharma1088/dataranger
+- Quickstart: https://akshaysharma1088.github.io/dataranger/getting-started/
+- Playground: https://akshaysharma1088.github.io/dataranger/playground/
+- User Guide: https://akshaysharma1088.github.io/dataranger/guide/
+
+## Integrations & Operations
+- Snowflake: https://akshaysharma1088.github.io/dataranger/snowflake/
+- dbt: https://akshaysharma1088.github.io/dataranger/dbt/
+- Airflow and GitHub Actions: https://akshaysharma1088.github.io/dataranger/automation/
+- Existing Monitoring Tools: https://akshaysharma1088.github.io/dataranger/existing-monitoring/
+- MCP and Docker: https://akshaysharma1088.github.io/dataranger/mcp/
+
+## Reference & Governance
+- Benchmarks: https://akshaysharma1088.github.io/dataranger/benchmarks/
+- Reproducibility and Citation: https://akshaysharma1088.github.io/dataranger/research/
+- Security & Privacy: https://akshaysharma1088.github.io/dataranger/privacy/
+- Community: https://akshaysharma1088.github.io/dataranger/community/
+- FAQ: https://akshaysharma1088.github.io/dataranger/faq/
+- Troubleshooting: https://akshaysharma1088.github.io/dataranger/troubleshooting/
