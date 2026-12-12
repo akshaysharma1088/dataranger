@@ -10,7 +10,7 @@ DataRanger reads from Snowflake, dbt models, DuckDB and files, and runs from the
 
 A scheduled patrol can run with `--quiet`: it prints nothing to stdout when no incident needs a person, and prints the usual summary when one escalates, so a nightly log stays empty unless the job needs a look. Notes and errors still go to stderr, the exit code does not change, and `--quiet` cannot be combined with `--json`.
 
-To run it on a schedule, see the [GitHub Actions example](https://github.com/akshaysharma1088/dataranger/blob/main/examples/scheduled/README.md) and the [Airflow DAG example](https://github.com/akshaysharma1088/dataranger/blob/main/examples/airflow/README.md).
+To run it on a schedule, see the [GitHub Actions example](https://github.com/akshaysharma1088/dataranger/blob/main/examples/scheduled/README.md), the [Airflow DAG example](https://github.com/akshaysharma1088/dataranger/blob/main/examples/airflow/README.md) and the [Prefect flow example](https://github.com/akshaysharma1088/dataranger/blob/main/examples/prefect/README.md).
 
 ## GitHub Action
 
@@ -47,6 +47,10 @@ The same inputs work for DuckDB (`db`, `table`, `ref-table`, `manifest-table`) a
 ## Airflow
 
 Use the [daily patrol DAG example](https://github.com/akshaysharma1088/dataranger/tree/main/examples/airflow). Begin with a read-only connection and review generated reports before considering changes to production workflows.
+
+## Prefect
+
+Use the [daily patrol flow example](https://github.com/akshaysharma1088/dataranger/tree/main/examples/prefect). Begin with a read-only connection and review generated reports before considering changes to production workflows.
 
 ## Webhook notifications
 
