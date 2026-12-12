@@ -51,6 +51,7 @@ nav:
       - Snowflake: snowflake.md
       - dbt: dbt.md
       - Airflow and GitHub Actions: automation.md
+      - Existing monitoring tools: existing-monitoring.md
       - MCP and Docker: mcp.md
   - Research:
       - Benchmarks: benchmarks.md
