@@ -56,8 +56,9 @@ h1{font-size:30px;line-height:1.1;margin:0;font-weight:600}.sub{color:var(--ridg
 .tabs{display:flex;border-bottom:1px solid var(--line);overflow-x:auto}
 .tabs button{border:0;background:none;padding:11px 12px;color:var(--ridge);font-size:14px;white-space:nowrap;border-bottom:2px solid transparent}
 .tabs button[aria-selected="true"]{color:var(--ink);font-weight:600;border-bottom-color:var(--canopy)}
-.search-wrap{padding:8px 10px;border-bottom:1px solid var(--line);background:var(--surface)}
-.search{width:100%;font:inherit;font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--fog);color:var(--ink)}
+.search-wrap{display:flex;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--surface)}
+.search-wrap .btn{white-space:nowrap;font-size:14px;padding:6px 10px}
+.search{min-width:0;flex:1;font:inherit;font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:var(--fog);color:var(--ink)}
 .search::placeholder{color:var(--ridge)}
 .search:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .list{list-style:none;margin:0;padding:0;max-height:560px;overflow:auto}
@@ -162,8 +163,37 @@ function hay(r){const ctx=r.context||{};
  if(r.chosen&&r.chosen.fix){const p=parse(r.chosen.fix).p;segs.push(p.channel,p.segment,p.value)}
  return [r.partition,fmtDate(r.partition),...segs,...dets].filter(Boolean).join(' ').toLowerCase()}
 function matches(r,q){if(!q)return true;const h=hay(r);return q.split(/\s+/).filter(Boolean).every(t=>h.includes(t))}
+function csvCell(value){
+ let text=String(value??'');
+ if(/^\s*[=+@-]/.test(text))text="'"+text; // Keep spreadsheet formulas as text.
+ return '"'+text.replace(/"/g,'""')+'"';
+}
+function downloadCsv(rows){
+ const names={escalate:'needs-you',fixed:'fixed',benign:'left-alone',open:'waiting',all:'all'};
+ const withRunbooks=inc.some(r=>'runbooks' in r);
+ const lines=['partition,problems,decision,action,tier,residual'+(withRunbooks?',runbook':'')];
+ for(const r of rows){
+  const c=r.chosen||{};
+  const fields=[r.table_level?'(whole table)':r.partition,(r.detectors||[]).join('; '),
+                r.decision,c.action,c.tier,Number.isFinite(c.residual)?c.residual:''];
+  if(withRunbooks){ // Match the first hit in incidents.csv, even when other hits are shown.
+   const hit=r.runbooks?.[0];
+   fields.push(hit?[hit.file,hit.heading&&`"${hit.heading}"`,hit.page&&`page ${hit.page}`].filter(Boolean).join(', '):'');
+  }
+  lines.push(fields.map(csvCell).join(','));
+ }
+ const blob=new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'});
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(blob);
+ link.download=`incidents-${names[tab]}.csv`;
+ link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
 function list(){const ul=document.getElementById('list');const q=(document.getElementById('search')?.value||'').trim().toLowerCase();
  const rows=inc.filter(r=>(tab==='all'||r.k===tab)&&matches(r,q));
+ const download=document.getElementById('download');
+ download.disabled=!rows.length;
+ download.onclick=()=>downloadCsv(rows);
  ul.innerHTML=rows.length?rows.map(r=>`<li><button class="item" data-i="${r.i}" aria-current="${r.i===sel}"><span class="mark ${r.k}"></span>
   <span><span class="d">${fmtDate(r.partition)}</span><span class="a">${(r.detectors||['schema_contract']).map(a=>ALERT[a]||a).slice(0,2).join(', ')}</span></span>
   <span class="state">${r.state||''}</span></button></li>`).join(''):`<li class="empty">${q?'No incidents match.':(tab==='escalate'?'Nothing needs you. The patrol handled every incident on its own or found nothing wrong.':'No incidents here.')}</li>`;
@@ -318,7 +348,8 @@ def render(incidents: list[dict], title: str, run_date: str, meta: dict | None =
 <div class="work"><section class="queue" aria-label="Incidents"><div class="tabs" role="tablist">
 <button role="tab" data-tab="escalate">Needs you <em></em></button><button role="tab" data-tab="fixed">Fixed <em></em></button>
 <button role="tab" data-tab="benign">Left alone <em></em></button><button role="tab" data-tab="open">Waiting <em></em></button><button role="tab" data-tab="all">All <em></em></button></div>
-<div class="search-wrap"><input class="search" id="search" type="search" autocomplete="off" placeholder="Filter by date, segment, or problem…" aria-label="Filter incidents by date, segment, or problem"></div>
+<div class="search-wrap"><input class="search" id="search" type="search" autocomplete="off" placeholder="Filter by date, segment, or problem…" aria-label="Filter incidents by date, segment, or problem">
+<button type="button" class="btn" id="download" disabled>Download CSV</button></div>
 <ul class="list" id="list"></ul></section><section class="detail" id="detail" aria-live="polite"></section></div>
 </main></div><div class="toast" id="toast" role="status"></div>
 <script type="application/json" id="data">{data}</script><script>{JS}</script></body></html>"""

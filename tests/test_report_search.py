@@ -1,6 +1,8 @@
-"""Search and incident links in the dashboard's incident queue."""
+"""Search, incident links and CSV downloads in the dashboard incident queue."""
 from __future__ import annotations
 
+import csv
+import io
 import json
 import shutil
 import subprocess
@@ -73,6 +75,8 @@ def test_dashboard_has_accessible_search_box_and_print_hide():
     print_block = html[html.index("@media print{"):]
     print_block = print_block[:print_block.index("</style>")]
     assert ".search-wrap{display:none}" in print_block
+    search_wrap = html[search_pos:html.index("</div>", search_pos)]
+    assert 'id="download" disabled>Download CSV</button>' in search_wrap
     assert "No incidents match." in html
 
 
@@ -83,8 +87,8 @@ def test_demo_dashboard_includes_search_field(tmp_path):
     assert 'aria-label="Filter incidents' in html
 
 
-def _run_dashboard(checks, fragment=""):
-    html = render(_sample_incidents(), title="Patrol", run_date="2026-11-26")
+def _run_dashboard(checks, fragment="", *, incidents=None):
+    html = render(_sample_incidents() if incidents is None else incidents, title="Patrol", run_date="2026-11-26")
     data_json = html.split('<script type="application/json" id="data">')[1].split("</script>")[0]
     js_code = html.split(f'<script type="application/json" id="data">{data_json}</script><script>')[1].split(
         "</script>"
@@ -106,6 +110,7 @@ function makeEl(id) {
 const els = {
   data: { textContent: DATA_TEXT },
   search: makeEl('search'),
+  download: makeEl('download'),
   list: makeEl('list'),
   summary: makeEl('summary'),
   path: makeEl('path'),
@@ -139,6 +144,7 @@ function assert(cond, msg) { if (!cond) throw new Error(msg); }
 
     proc = subprocess.run(["node", "-e", harness + checks], capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr or proc.stdout
+    return proc.stdout
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -214,3 +220,55 @@ copyLink().then(() => {
   clearTimeout(els.toast._t);
 });
 """)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+@pytest.mark.parametrize("with_runbooks", [False, True])
+def test_csv_download_uses_visible_rows_and_quotes_spreadsheet_cells(with_runbooks):
+    incidents = _sample_incidents()
+    awkward = 'scale, "é"\r\nshift'
+    if with_runbooks:
+        incidents[0]["runbooks"] = [{"file": "ops.pdf", "heading": "Totals", "page": 3}, {"file": "other.md"}]
+    incidents[0]["chosen"]["action"] = awkward
+    incidents[1]["detectors"] = ["=1", "duplicate_keys"]
+    incidents[2]["detectors"] = ["+2"]
+    incidents[2]["chosen"] = {"action": "-3", "tier": "@four", "fix": "none()"}
+    output = _run_dashboard("""
+const button = els.download;
+const files = [];
+document.createElement = tag => ({click() {
+  assert(tag === 'a', 'temporary link');
+  files.push([this.download, this.href]);
+}});
+URL.createObjectURL = blob => blob;
+URL.revokeObjectURL = () => {};
+global.setTimeout = fn => fn();
+assert(!button.disabled, 'initial download');
+button.onclick();
+els.search.value = 'ach';
+els.search.listeners.input[0]();
+assert(button.disabled, 'no matches');
+tabBtns.find(b => b.dataset.tab === 'fixed').onclick();
+assert(!button.disabled, 'matching tab');
+button.onclick();
+tabBtns.find(b => b.dataset.tab === 'all').onclick();
+button.onclick();
+Promise.all(files.map(async ([name, blob]) => [name, await blob.text()]))
+  .then(result => console.log(JSON.stringify(result)));
+""", incidents=incidents)
+    needs, fixed, filtered = json.loads(output)
+    assert [needs[0], fixed[0], filtered[0]] == ["incidents-needs-you.csv", "incidents-fixed.csv", "incidents-all.csv"]
+    header = ["partition", "problems", "decision", "action", "tier", "residual"]
+    if with_runbooks:
+        header.append("runbook")
+    no_hit = [""] if with_runbooks else []
+    first_hit = ['ops.pdf, "Totals", page 3'] if with_runbooks else []
+    assert list(csv.reader(io.StringIO(needs[1], newline=""))) == [
+        header,
+        ["2026-11-23", "'=1; duplicate_keys", "escalate", "", "", "", *no_hit],
+        ["2026-11-25", "'+2", "escalate", "'-3", "'@four", "", *no_hit],
+    ]
+    assert filtered[1] == fixed[1]
+    assert list(csv.reader(io.StringIO(fixed[1], newline=""))) == [
+        header, ["2026-10-28", "scale_shift; reconcile_gap", "auto-fixed", awkward, "auto", "0", *first_hit],
+    ]
