@@ -269,3 +269,72 @@ def test_totals_reads_jsonl_facts_file(tmp_path):
     whole_day = totals[totals["channel"] == "*"].iloc[0]
     assert whole_day["n"] == 2
     assert whole_day["amount"] == pytest.approx(20.0)
+
+
+def test_gzipped_files_read_like_uncompressed(tmp_path, capsys):
+    import gzip
+    import json
+    import shutil
+
+    from dataranger.patrol import from_files
+    from dataranger.totals import build
+
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    _patrol_files(plain, planted=True)
+    gz = {}
+    for name in ("t.csv", "r.csv", "m.csv"):
+        dst = tmp_path / (name + ".gz")
+        with open(plain / name, "rb") as f_in, gzip.open(dst, "wb") as f_out:
+            shutil.copyfileobj(f_in, f_out)
+        gz[name] = dst
+
+    facts, refs, man = from_files(str(gz["t.csv"]), str(gz["r.csv"]), str(gz["m.csv"]))
+    assert len(facts) == 4 and len(refs) == 2 and len(man) == 2
+
+    # A patrol on the gzipped files finds the same planted incident as the CSV one.
+    assert main([
+        "patrol",
+        "--facts-file", str(gz["t.csv"]),
+        "--ref-file", str(gz["r.csv"]),
+        "--manifest-file", str(gz["m.csv"]),
+        "--out", str(tmp_path / "gz_report"),
+        "--lateness-days", "100000",
+        "--json",
+    ]) == 0
+    assert json.loads(capsys.readouterr().out)["incidents"] == 1
+
+    # totals reads .csv.gz, .jsonl.gz and .tsv.gz the same way.
+    totals = build(facts_file=str(gz["t.csv"]))
+    whole_day = totals[totals["channel"] == "*"].sort_values("txn_date")
+    assert whole_day["n"].tolist() == [2, 2]
+    assert whole_day["amount"].tolist() == [30.0, 30.0]
+
+    rows = [
+        {"txn_date": "2026-03-01", "channel": "web", "amount": 12.5},
+        {"txn_date": "2026-03-01", "channel": "app", "amount": 7.5},
+    ]
+    jl = tmp_path / "facts.jsonl.gz"
+    with gzip.open(jl, "wt", encoding="utf-8") as f:
+        f.write("\n".join(json.dumps(r) for r in rows) + "\n")
+    assert build(facts_file=str(jl)).query("channel == '*'")["amount"].iloc[0] == pytest.approx(20.0)
+
+    tsv = tmp_path / "facts.tsv.gz"
+    with gzip.open(tsv, "wt", encoding="utf-8") as f:
+        f.write("txn_date\tchannel\tamount\n2026-03-01\tweb\t12.5\n2026-03-01\tapp\t7.5\n")
+    assert build(facts_file=str(tsv)).query("channel == '*'")["amount"].iloc[0] == pytest.approx(20.0)
+
+
+def test_bare_gz_is_refused_with_supported_types(tmp_path):
+    import gzip
+
+    from dataranger.patrol import from_files
+    from dataranger.totals import build
+
+    bad = tmp_path / "data.gz"
+    with gzip.open(bad, "wt", encoding="utf-8") as f:
+        f.write("txn_date,channel,amount\n2026-03-01,web,1.0\n")
+    with pytest.raises(ValueError, match=r"\.csv\.gz"):
+        from_files(str(bad), str(bad), str(bad))
+    with pytest.raises(ValueError, match=r"\.csv\.gz"):
+        build(facts_file=str(bad))
