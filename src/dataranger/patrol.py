@@ -257,27 +257,43 @@ def from_duckdb(db: str, table: str, ref_table: str, manifest_table: str) -> tup
         con.close()
 
 
+def _reader_for(path: str) -> str:
+    """The DuckDB reader for *path*, picked from its extension.
+
+    A trailing .gz on .csv, .tsv, .jsonl or .ndjson is fine: DuckDB reads
+    those gzip-compressed directly, so they route to the same reader as the
+    uncompressed type. A bare .gz names no inner type and is refused.
+    """
+    name = Path(path).name.lower()
+    compressed = name.endswith(".gz")
+    if compressed:
+        name = name[:-3]
+    suffix = Path(name).suffix
+    if suffix in (".csv", ".tsv"):
+        return "read_csv_auto"
+    if suffix in (".jsonl", ".ndjson"):
+        return "read_ndjson_auto"
+    if suffix in (".parquet", ".pq") and not compressed:
+        return "read_parquet"
+    raise ValueError(
+        f"unsupported file type for {path!r}: expected .csv, .tsv, .parquet, .pq, "
+        ".jsonl or .ndjson, or a gzip-compressed .csv.gz, .tsv.gz, .jsonl.gz or .ndjson.gz"
+    )
+
+
 def from_files(facts: str, refs: str, manifest: str) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Read facts, refs and manifest straight from CSV, Parquet or JSON Lines files.
 
     Mirrors from_duckdb for people who export a few files before they have a
     database to point at. The reader follows the extension: .csv/.tsv go through
     DuckDB's ``read_csv_auto``, .parquet/.pq through ``read_parquet``, and
-    .jsonl/.ndjson through ``read_ndjson_auto``.
+    .jsonl/.ndjson through ``read_ndjson_auto``. A trailing .gz on the CSV, TSV
+    and JSON Lines types (for example payments.csv.gz) reads the same way.
     """
     con = duckdb.connect()
     try:
         def one(path: str) -> pd.DataFrame:
-            suffix = Path(path).suffix.lower()
-            if suffix in (".csv", ".tsv"):
-                return con.execute("select * from read_csv_auto(?)", [path]).df()
-            if suffix in (".parquet", ".pq"):
-                return con.execute("select * from read_parquet(?)", [path]).df()
-            if suffix in (".jsonl", ".ndjson"):
-                return con.execute("select * from read_ndjson_auto(?)", [path]).df()
-            raise ValueError(
-                f"unsupported file type for {path!r}: expected .csv, .tsv, .parquet, .pq, .jsonl or .ndjson"
-            )
+            return con.execute(f"select * from {_reader_for(path)}(?)", [path]).df()
 
         return one(facts), one(refs), one(manifest)
     finally:
