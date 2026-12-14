@@ -98,7 +98,7 @@ dataranger patrol --db warehouse.duckdb --table payments --ref-table customers \
     --date booking_date --segment channel --amount amount
 ```
 
-Or point it straight at exported files, no database needed (`.csv`, `.tsv`, `.parquet`, `.jsonl` or `.ndjson`; the reader follows the extension):
+Or point it straight at exported files, no database needed (`.csv`, `.tsv`, `.parquet` or `.jsonl`/`.ndjson`, with `.csv.gz`, `.tsv.gz`, `.jsonl.gz` and `.ndjson.gz` for gzip-compressed exports; the reader follows the extension):
 
 ```bash
 dataranger patrol --facts-file payments.csv --ref-file customers.csv \
