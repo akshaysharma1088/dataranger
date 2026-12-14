@@ -17,7 +17,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from .patrol import _quoted
+from .patrol import _quoted, _reader_for
 
 TOTAL = "*"
 
@@ -173,17 +173,7 @@ def read_totals_file(path: str) -> pd.DataFrame:
     """Read a control-totals file written by `totals` (CSV, TSV, Parquet or JSON Lines), for --compare-to."""
     con = duckdb.connect()
     try:
-        suffix = Path(path).suffix.lower()
-        if suffix in (".csv", ".tsv"):
-            df = con.execute("select * from read_csv_auto(?)", [path]).df()
-        elif suffix in (".parquet", ".pq"):
-            df = con.execute("select * from read_parquet(?)", [path]).df()
-        elif suffix in (".jsonl", ".ndjson"):
-            df = con.execute("select * from read_ndjson_auto(?)", [path]).df()
-        else:
-            raise ValueError(
-                f"unsupported file type for {path!r}: expected .csv, .tsv, .parquet, .pq, .jsonl or .ndjson"
-            )
+        df = con.execute(f"select * from {_reader_for(path)}(?)", [path]).df()
     finally:
         con.close()
     df["txn_date"] = pd.to_datetime(df["txn_date"]).dt.date
@@ -213,16 +203,7 @@ def _ident(name: str) -> str:
 def _relation(con: duckdb.DuckDBPyConnection, table: str | None, path: str | None) -> str:
     if table:
         return _quoted(table)
-    suffix = Path(path).suffix.lower()
-    if suffix in (".csv", ".tsv"):
-        return f"read_csv_auto({_literal(path)})"
-    if suffix in (".parquet", ".pq"):
-        return f"read_parquet({_literal(path)})"
-    if suffix in (".jsonl", ".ndjson"):
-        return f"read_ndjson_auto({_literal(path)})"
-    raise ValueError(
-        f"unsupported file type for {path!r}: expected .csv, .tsv, .parquet, .pq, .jsonl or .ndjson"
-    )
+    return f"{_reader_for(path)}({_literal(path)})"
 
 
 def _literal(text: str) -> str:
