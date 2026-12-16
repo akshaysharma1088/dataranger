@@ -338,3 +338,111 @@ def test_bare_gz_is_refused_with_supported_types(tmp_path):
         from_files(str(bad), str(bad), str(bad))
     with pytest.raises(ValueError, match=r"\.csv\.gz"):
         build(facts_file=str(bad))
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+def test_glob_files_match_single_file(tmp_path, capsys, compressed):
+    import json
+    import pandas as pd
+
+    from dataranger.totals import build
+
+    args = _patrol_files(tmp_path, planted=True)
+    assert main(["patrol", *args, "--json"]) == 0
+    expected = json.loads(capsys.readouterr().out)
+    expected.pop("report")
+
+    suffix = ".csv.gz" if compressed else ".csv"
+    for flag, name, prefix in [
+        ("--facts-file", "t.csv", "facts"),
+        ("--ref-file", "r.csv", "refs"),
+        ("--manifest-file", "m.csv", "manifest"),
+    ]:
+        frame = pd.read_csv(tmp_path / name)
+        middle = len(frame) // 2
+        frame.iloc[:middle].to_csv(
+            tmp_path / f"{prefix}_1{suffix}", index=False
+        )
+        frame.iloc[middle:].to_csv(
+            tmp_path / f"{prefix}_2{suffix}", index=False
+        )
+        args[args.index(flag) + 1] = str(
+            tmp_path / f"{prefix}_*{suffix}"
+        )
+
+    report = tmp_path / "glob_report"
+    args[args.index("--out") + 1] = str(report)
+    assert main(["patrol", *args, "--json"]) == 0
+
+    actual = json.loads(capsys.readouterr().out)
+    actual.pop("report")
+    assert actual == expected
+
+    for name in ("fixed_version.csv", "incidents.csv"):
+        pd.testing.assert_frame_equal(
+            pd.read_csv(tmp_path / "report" / name),
+            pd.read_csv(report / name),
+        )
+
+    pd.testing.assert_frame_equal(
+        build(facts_file=str(tmp_path / "t.csv")),
+        build(facts_file=str(tmp_path / f"facts_*{suffix}")),
+    )
+
+
+@pytest.mark.parametrize("command", ["patrol", "totals"])
+@pytest.mark.parametrize("mixed", [False, True])
+def test_glob_errors(tmp_path, command, mixed):
+    args = _patrol_files(tmp_path, planted=False)
+    pattern = str(tmp_path / "facts_*")
+
+    if mixed:
+        (tmp_path / "facts_1.csv").touch()
+        (tmp_path / "facts_2.parquet").touch()
+
+    if command == "patrol":
+        args[args.index("--facts-file") + 1] = pattern
+    else:
+        args = [
+            "--facts-file", pattern,
+            "--out", str(tmp_path / "totals.csv"),
+        ]
+
+    with pytest.raises(SystemExit) as exc:
+        main([command, *args])
+
+    message = str(exc.value)
+    assert pattern in message
+    assert "Traceback" not in message
+
+    if mixed:
+        assert "mixed file types" in message
+        assert "facts_1.csv" in message
+        assert "facts_2.parquet" in message
+    else:
+        assert "no file matches" in message
+
+
+def test_glob_totals_cannot_overwrite_input(tmp_path, capsys):
+    _patrol_files(tmp_path, planted=False)
+    source = tmp_path / "t.csv"
+    original = source.read_bytes()
+
+    with pytest.raises(SystemExit):
+        main([
+            "totals",
+            "--facts-file", str(tmp_path / "t*.csv"),
+            "--out", str(source),
+        ])
+
+    assert "--out is the --facts-file" in capsys.readouterr().err
+    assert source.read_bytes() == original
+
+
+@pytest.mark.parametrize("command", ["patrol", "totals"])
+def test_glob_help(command, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main([command, "--help"])
+
+    assert exc.value.code == 0
+    assert "quoted glob pattern" in capsys.readouterr().out
