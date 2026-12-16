@@ -1,4 +1,5 @@
 """`dataranger totals`: control totals built from the raw or landing table (#62)."""
+import json
 from datetime import date, timedelta
 
 import duckdb
@@ -371,3 +372,68 @@ def test_distinct_alone_reports_a_customer_id_that_was_overwritten(tmp_path):
     _totals(tmp_path, "distinct.csv", "--distinct", "customer_id")
     assert _patrol_loaded(tmp_path, loaded, "plain.csv").empty
     assert list(_patrol_loaded(tmp_path, loaded, "distinct.csv")["decision"]) == ["escalate"]
+
+
+# JSON Lines output (#210)
+
+def _read_any(path):
+    con = duckdb.connect()
+    try:
+        reader = "read_ndjson_auto" if path.suffix in (".jsonl", ".ndjson") else "read_csv_auto"
+        return con.execute(f"select * from {reader}(?)", [str(path)]).df()
+    finally:
+        con.close()
+
+
+@pytest.mark.parametrize("ext", [".jsonl", ".ndjson"])
+def test_totals_writes_json_lines_with_the_same_columns_as_csv(tmp_path, ext):
+    _six_payments(tmp_path)
+    flags = ["--key", "payment_id", "--extras", "hash_total,min_max", "--distinct", "customer_id"]
+    csv = _totals(tmp_path, "t.csv", *flags)
+    assert main(["totals", "--facts-file", str(tmp_path / "source.csv"), *_BASE, *flags,
+                 "--out", str(tmp_path / f"t{ext}")]) == 0
+    lines = (tmp_path / f"t{ext}").read_text().splitlines()
+    assert len(lines) == len(csv)
+    first = json.loads(lines[0])
+    assert list(first) == list(csv.columns)
+    assert first["booking_date"] == "2026-11-12"
+    back = _read_any(tmp_path / f"t{ext}")
+    assert list(back.columns) == list(csv.columns)
+    assert str(back["booking_date"].dtype).startswith("datetime64")   # read back as a date, not text
+    pd.testing.assert_frame_equal(back.drop(columns="booking_date"), _read_any(tmp_path / "t.csv").drop(columns="booking_date"),
+                                  check_dtype=False)
+
+
+def test_read_totals_file_reads_json_lines_dates_as_dates(tmp_path):
+    from dataranger.totals import read_totals_file
+    raw = tmp_path / "raw.csv"
+    raw.write_text("txn_date,channel,amount\n2026-11-01,card,1\n2026-11-02,cash,2\n")
+    assert main(["totals", "--facts-file", str(raw), "--out", str(tmp_path / "t.csv")]) == 0
+    assert main(["totals", "--facts-file", str(raw), "--out", str(tmp_path / "t.jsonl")]) == 0
+    from_json = read_totals_file(str(tmp_path / "t.jsonl"))
+    assert from_json["txn_date"].tolist()[0] == date(2026, 11, 1)
+    pd.testing.assert_frame_equal(from_json, read_totals_file(str(tmp_path / "t.csv")))
+
+
+@pytest.mark.parametrize("flags", [[], ["--key", "payment_id", "--extras", "hash_total,min_max",
+                                        "--distinct", "customer_id"]])
+def test_patrol_gives_the_same_result_with_json_lines_totals(tmp_path, flags):
+    src = _six_payments(tmp_path)
+    loaded = src.copy()
+    loaded.loc[[2, 3], "amount"] = [20.0, 10.0]      # caught only with the extras
+    loaded.loc[5, "amount"] = 45.0                    # caught by the sum
+    _totals(tmp_path, "t.csv", *flags)
+    assert main(["totals", "--facts-file", str(tmp_path / "source.csv"), *_BASE, *flags,
+                 "--out", str(tmp_path / "t.ndjson")]) == 0
+    assert main(["totals", "--facts-file", str(tmp_path / "source.csv"), *_BASE, *flags,
+                 "--out", str(tmp_path / "t.jsonl")]) == 0
+    from_csv = _patrol_loaded(tmp_path, loaded, "t.csv")
+    assert not from_csv.empty
+    for name in ("t.jsonl", "t.ndjson"):
+        pd.testing.assert_frame_equal(_patrol_loaded(tmp_path, loaded, name), from_csv)
+
+
+def test_an_unsupported_output_type_lists_json_lines(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        main(["totals", "--facts-file", str(tmp_path / "missing.parquet"), "--out", str(tmp_path / "t.json")])
+    assert "expected .csv, .tsv, .parquet, .pq, .jsonl or .ndjson" in str(e.value)

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **`totals --out` writes JSON Lines** (#210). Name the output `.jsonl` or `.ndjson` to get one JSON object per line, with the same columns as the CSV output, including the ones `--key`, `--extras` and `--distinct` add. `patrol --manifest-file` and `--compare-to` read it back with dates as dates.
+
 - **`patrol --open`** (#188). Open the dashboard in your browser after the patrol writes the report.
 
 - **DuckDB scale benchmark suite and Cost and scale documentation** (#89, #199). `benchmarks/scale/` adds a reproducible DuckDB scale benchmark (table-size scaling, broken-day scaling, and `--days` pruning across 3-repeat isolated subprocesses), and the `README.md` **Cost and scale** section documents measured medians and what `patrol` pushes down today.

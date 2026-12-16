@@ -31,6 +31,16 @@ patrol: unsupported file type for 'facts.xlsx': expected .csv, .tsv, .parquet, .
 
 **How to fix it.** Export or convert the file (for example, an Excel workbook or a single JSON document) to CSV, TSV, Parquet, or JSON Lines (one JSON object per line), gzip-compressed if you like, then pass the converted path to `--facts-file`, `--ref-file`, or `--manifest-file`.
 
+## Unsupported file type passed to `totals --out`
+
+```text
+totals: unsupported output type for 'totals.json': expected .csv, .tsv, .parquet, .pq, .jsonl or .ndjson
+```
+
+**What it means.** `totals` picks the output format from the extension of `--out`, and stops before reading any data when it doesn't know the extension. A single JSON document (`.json`) and compressed outputs are not written.
+
+**How to fix it.** Name the output with one of the listed extensions, for example `--out control_totals.jsonl` for JSON Lines (one JSON object per line).
+
 ## Missing or incomplete control totals
 
 If you omit the control-totals source (`--manifest-file` or `--manifest-table`), `patrol` exits immediately:

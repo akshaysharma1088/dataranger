@@ -325,17 +325,19 @@ def write_table(db: str, out_table: str, totals: pd.DataFrame, source_table: str
 
 
 OUTPUT_FORMATS = {".csv": "(format csv, header true)", ".tsv": "(format csv, header true, delimiter '\t')",
-                  ".parquet": "(format parquet)", ".pq": "(format parquet)"}
+                  ".parquet": "(format parquet)", ".pq": "(format parquet)",
+                  # DuckDB's JSON writer puts one object per line, which read_ndjson_auto reads back.
+                  ".jsonl": "(format json)", ".ndjson": "(format json)"}
 
 
 def check_output_path(path: str) -> None:
     """Raise ValueError unless *path* ends in an extension `write_file` can write."""
     if Path(path).suffix.lower() not in OUTPUT_FORMATS:
-        raise ValueError(f"unsupported output type for {path!r}: expected .csv, .tsv, .parquet or .pq")
+        raise ValueError(f"unsupported output type for {path!r}: expected .csv, .tsv, .parquet, .pq, .jsonl or .ndjson")
 
 
 def write_file(path: str, totals: pd.DataFrame) -> None:
-    """Write *totals* as CSV, TSV or Parquet, following the extension."""
+    """Write *totals* as CSV, TSV, Parquet or JSON Lines, following the extension."""
     check_output_path(path)
     con = duckdb.connect()
     try:

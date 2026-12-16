@@ -210,7 +210,7 @@ def main(argv=None):
     tr.add_argument("--compare-to", metavar="PATH", help="a totals file (from --table) to check the trailer against; "
                                                           "disagreement is reported and fails the command")
     tout = tt.add_argument_group("output (one of)")
-    tout.add_argument("--out", metavar="PATH", help="write the totals to a .csv, .tsv or .parquet file")
+    tout.add_argument("--out", metavar="PATH", help="write the totals to a .csv, .tsv, .parquet or .jsonl/.ndjson file")
     tout.add_argument("--out-table", help="create or replace this table in the --db database")
     cb = sub.add_parser("calibrate", help="choose the gate threshold from your own reviewed incidents")
     cb.add_argument("--audit", nargs="+", required=True, help="audit.jsonl files from past patrols")
