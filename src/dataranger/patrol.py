@@ -9,6 +9,7 @@ Outputs, all next to each other in an output folder:
 """
 from __future__ import annotations
 
+import glob
 import json
 from dataclasses import dataclass, field
 from datetime import date
@@ -281,6 +282,36 @@ def _reader_for(path: str) -> str:
     )
 
 
+def expand_file_paths(spec: str) -> list[str]:
+    """Expand a local file pattern in name order."""
+    if not glob.has_magic(spec):
+        return [spec]
+    paths = sorted(p for p in glob.glob(spec) if Path(p).is_file())
+    if not paths:
+        raise ValueError(f"no file matches {spec!r}")
+    return paths
+
+
+def _file_source(spec: str) -> tuple[str, str | list[str]]:
+    """Choose a reader and validate the files matched by a pattern."""
+    paths = expand_file_paths(spec)
+
+    def file_type(path):
+        name = Path(path).name.lower()
+        if name.endswith(".gz"):
+            name = name[:-3]
+        suffix = Path(name).suffix
+        return {".pq": ".parquet", ".ndjson": ".jsonl"}.get(suffix, suffix)
+
+    if len({file_type(path) for path in paths}) > 1:
+        raise ValueError(
+            f"mixed file types for {spec!r}: {', '.join(paths)}"
+        )
+
+    readers = [_reader_for(path) for path in paths]
+    return readers[0], paths if glob.has_magic(spec) else paths[0]
+
+
 def from_files(facts: str, refs: str, manifest: str) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Read facts, refs and manifest straight from CSV, Parquet or JSON Lines files.
 
@@ -289,11 +320,13 @@ def from_files(facts: str, refs: str, manifest: str) -> tuple[pd.DataFrame, pd.D
     DuckDB's ``read_csv_auto``, .parquet/.pq through ``read_parquet``, and
     .jsonl/.ndjson through ``read_ndjson_auto``. A trailing .gz on the CSV, TSV
     and JSON Lines types (for example payments.csv.gz) reads the same way.
+    Each input may also be a glob matching files of the same type and columns.
     """
     con = duckdb.connect()
     try:
         def one(path: str) -> pd.DataFrame:
-            return con.execute(f"select * from {_reader_for(path)}(?)", [path]).df()
+            reader, source = _file_source(path)
+            return con.execute(f"select * from {reader}(?)", [source]).df()
 
         return one(facts), one(refs), one(manifest)
     finally:

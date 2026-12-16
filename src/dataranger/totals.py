@@ -17,7 +17,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
-from .patrol import _quoted, _reader_for
+from .patrol import _file_source, _quoted, _reader_for
 
 TOTAL = "*"
 
@@ -203,7 +203,12 @@ def _ident(name: str) -> str:
 def _relation(con: duckdb.DuckDBPyConnection, table: str | None, path: str | None) -> str:
     if table:
         return _quoted(table)
-    return f"{_reader_for(path)}({_literal(path)})"
+    reader, source = _file_source(path)
+    if isinstance(source, list):
+        source_sql = "[" + ", ".join(_literal(p) for p in source) + "]"
+    else:
+        source_sql = _literal(source)
+    return f"{reader}({source_sql})"
 
 
 def _literal(text: str) -> str:

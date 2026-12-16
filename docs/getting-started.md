@@ -45,6 +45,24 @@ dataranger patrol --facts-file payments.csv --ref-file customers.csv \
     --date booking_date --segment channel --amount amount
 ```
 
+
+### Reading multiple files with glob patterns
+
+Patrol accepts glob patterns in --facts-file, --ref-file and
+--manifest-file. The totals command also accepts them in --facts-file.
+
+Example commands:
+
+    dataranger patrol --facts-file "landing/payments_*.csv" --ref-file customers.csv --manifest-file control_totals.csv
+
+    dataranger totals --facts-file "landing/payments_*.csv" --out control_totals.csv
+
+All matched files must have the same file type and columns.
+Gzip-compressed files also work, such as "landing/*.csv.gz".
+
+Always quote patterns in the shell. Patterns matching no files
+or mixing file types are refused with a clear error.
+
 Use one source at a time. With files, `--table` is optional and only sets the report title (it defaults to the facts file name). Add `--days 45` to any source to patrol only the most recent days.
 
 Add `--open` to either `patrol` command to open the dashboard in your browser once the report is ready. If the browser can't open, DataRanger prints the file path to stderr. The patrol's exit code and `--json` or `--quiet` output stay the same.

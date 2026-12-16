@@ -31,6 +31,22 @@ patrol: unsupported file type for 'facts.xlsx': expected .csv, .tsv, .parquet, .
 
 **How to fix it.** Export or convert the file (for example, an Excel workbook or a single JSON document) to CSV, TSV, Parquet, or JSON Lines (one JSON object per line), gzip-compressed if you like, then pass the converted path to `--facts-file`, `--ref-file`, or `--manifest-file`.
 
+## File patterns match nothing or mix file types
+
+Example errors:
+
+    patrol: no file matches 'landing/payments_*.csv'
+
+    totals: mixed file types for 'landing/payments_*': landing/payments_1.csv, landing/payments_2.parquet
+
+**What it means.** The pattern matches no files or matches
+files with different formats.
+
+**How to fix it.** Check the folder and filename pattern.
+Use a specific extension, such as "landing/*.csv" or
+"landing/*.csv.gz". All matched files must have the same
+file type and columns. Always quote patterns in the shell.
+
 ## Unsupported file type passed to `totals --out`
 
 ```text
