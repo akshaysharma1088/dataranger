@@ -338,3 +338,51 @@ def test_bare_gz_is_refused_with_supported_types(tmp_path):
         from_files(str(bad), str(bad), str(bad))
     with pytest.raises(ValueError, match=r"\.csv\.gz"):
         build(facts_file=str(bad))
+
+
+@pytest.mark.parametrize(("ext", "options"), [
+    ("csv", "format csv"),
+    ("tsv", r"format csv, delimiter '\t'"),
+    ("jsonl", "format json"),
+    ("ndjson", "format json"),
+])
+def test_zstd_files_read_like_uncompressed(tmp_path, capsys, ext, options):
+    import json
+
+    import duckdb
+    import pandas as pd
+
+    args = _patrol_files(tmp_path, planted=True)
+    assert main(["patrol", *args, "--json"]) == 0
+    plain = json.loads(capsys.readouterr().out)
+
+    with duckdb.connect() as con:
+        for flag in ("--facts-file", "--ref-file", "--manifest-file"):
+            i = args.index(flag) + 1
+            dst = str(tmp_path / f"{flag[2:]}.{ext}.zst")
+            con.execute(f"copy (select * from read_csv_auto(?)) to ? ({options}, compression zstd)", [args[i], dst])
+            args[i] = dst
+    args[args.index("--out") + 1] = str(tmp_path / "zstd_report")
+    assert main(["patrol", *args, "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["incidents"] == plain["incidents"] == 1
+
+    totals = tmp_path / "totals.csv"
+    facts = args[args.index("--facts-file") + 1]
+    assert main(["totals", "--facts-file", facts, "--out", str(totals)]) == 0
+    days = pd.read_csv(totals).query("channel == '*'")
+    assert days["n"].tolist() == [2, 2]
+    assert days["amount"].tolist() == [30.0, 30.0]
+
+
+@pytest.mark.parametrize("name", ["data.zst", "facts.parquet.zst", "facts.csv.bz2", "facts.csv.xz"])
+def test_unsupported_compression_lists_supported_types(tmp_path, name):
+    from dataranger.patrol import from_files
+    from dataranger.totals import build
+
+    bad = tmp_path / name
+    bad.touch()
+    message = r"unsupported file type.*\.csv\.gz.*\.csv\.zst.*\.ndjson\.zst"
+    with pytest.raises(ValueError, match=message):
+        from_files(str(bad), str(bad), str(bad))
+    with pytest.raises(ValueError, match=message):
+        build(facts_file=str(bad))

@@ -17,6 +17,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from ._file_formats import INPUT_FORMATS
 from .bench.inject import Case
 from .bench.tables import Instance
 from .repair import fixes as F
@@ -260,25 +261,19 @@ def from_duckdb(db: str, table: str, ref_table: str, manifest_table: str) -> tup
 def _reader_for(path: str) -> str:
     """The DuckDB reader for *path*, picked from its extension.
 
-    A trailing .gz on .csv, .tsv, .jsonl or .ndjson is fine: DuckDB reads
-    those gzip-compressed directly, so they route to the same reader as the
-    uncompressed type. A bare .gz names no inner type and is refused.
+    DuckDB reads gzip and Zstandard directly. Strip one compression suffix
+    only to choose the reader; DuckDB still receives the original path.
     """
-    name = Path(path).name.lower()
-    compressed = name.endswith(".gz")
-    if compressed:
-        name = name[:-3]
-    suffix = Path(name).suffix
+    name = Path(path)
+    compressed = name.suffix.lower() in (".gz", ".zst")
+    suffix = Path(name.stem).suffix.lower() if compressed else name.suffix.lower()
     if suffix in (".csv", ".tsv"):
         return "read_csv_auto"
     if suffix in (".jsonl", ".ndjson"):
         return "read_ndjson_auto"
     if suffix in (".parquet", ".pq") and not compressed:
         return "read_parquet"
-    raise ValueError(
-        f"unsupported file type for {path!r}: expected .csv, .tsv, .parquet, .pq, "
-        ".jsonl or .ndjson, or a gzip-compressed .csv.gz, .tsv.gz, .jsonl.gz or .ndjson.gz"
-    )
+    raise ValueError(f"unsupported file type for {path!r}: expected {INPUT_FORMATS}")
 
 
 def from_files(facts: str, refs: str, manifest: str) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -287,8 +282,8 @@ def from_files(facts: str, refs: str, manifest: str) -> tuple[pd.DataFrame, pd.D
     Mirrors from_duckdb for people who export a few files before they have a
     database to point at. The reader follows the extension: .csv/.tsv go through
     DuckDB's ``read_csv_auto``, .parquet/.pq through ``read_parquet``, and
-    .jsonl/.ndjson through ``read_ndjson_auto``. A trailing .gz on the CSV, TSV
-    and JSON Lines types (for example payments.csv.gz) reads the same way.
+    .jsonl/.ndjson through ``read_ndjson_auto``. CSV, TSV and JSON Lines files
+    can also end in .gz or .zst (for example payments.csv.zst).
     """
     con = duckdb.connect()
     try:
