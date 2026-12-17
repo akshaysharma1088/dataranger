@@ -7,6 +7,7 @@ scrubbed from anything this code prints.
 
 from __future__ import annotations
 
+import importlib.util
 import os
 
 import pandas as pd
@@ -16,6 +17,10 @@ from dataranger.connectors import postgres as pg
 from dataranger.patrol import Mapping
 
 PG_TEST_URL = os.environ.get("DATARANGER_POSTGRES_TEST_URL")
+HAVE_DRIVER = bool(importlib.util.find_spec("psycopg") or importlib.util.find_spec("psycopg2"))
+needs_driver = pytest.mark.skipif(
+    not HAVE_DRIVER, reason='needs the driver: pip install "dataranger[postgres]"'
+)
 needs_pg = pytest.mark.skipif(
     not PG_TEST_URL, reason="set DATARANGER_POSTGRES_TEST_URL to a reachable database to run this"
 )
@@ -155,6 +160,7 @@ def test_the_password_never_appears_in_a_connection_error():
     assert "could not connect to Postgres" in str(err.value)
 
 
+@needs_driver
 def test_the_password_never_appears_with_a_real_bad_dsn():
     dsn = "postgresql://ranger:sup3rs3cret@127.0.0.1:1/shop?connect_timeout=2"
     with pytest.raises(ValueError) as err:
@@ -162,6 +168,7 @@ def test_the_password_never_appears_with_a_real_bad_dsn():
     assert "sup3rs3cret" not in str(err.value)
 
 
+@needs_driver
 @needs_pg
 def test_a_write_is_refused_on_this_path():
     """The session is read-only before any statement runs, so a write cannot land even for a superuser."""
@@ -174,6 +181,7 @@ def test_a_write_is_refused_on_this_path():
         pg.run_queries(["insert into pg_source_write_probe values (1)"], {"dsn": PG_TEST_URL})
 
 
+@needs_driver
 @needs_pg
 def test_a_patrol_from_postgres_matches_the_same_data_from_files(tmp_path):
     import psycopg
@@ -263,6 +271,7 @@ def test_the_cli_refuses_two_sources(monkeypatch, tmp_path, capsys):
     assert "use one source" in capsys.readouterr().err
 
 
+@needs_driver
 @needs_pg
 def test_the_cli_patrols_a_real_postgres(monkeypatch, tmp_path):
     import psycopg

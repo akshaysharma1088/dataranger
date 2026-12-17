@@ -21,7 +21,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=7", "ipython>=8", "pyyaml>=6", "pypdf>=4"]
+test = ["pytest>=7", "ipython>=8", "pyyaml>=6", "pypdf>=4", "psycopg[binary]>=3.1"]
 # read from Snowflake: `dataranger patrol --snowflake ...`
 snowflake = ["snowflake-connector-python[pandas]>=3.12"]
 # patrol dbt models: `dataranger patrol --dbt-model ...` (add the snowflake, postgres or bigquery extra for those targets)
