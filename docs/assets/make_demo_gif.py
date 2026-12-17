@@ -5,10 +5,16 @@
 
 The first nine frames (typing `pip install dataranger` and `dataranger demo`) are drawn here, so the
 version in "Successfully installed" can follow each release. The last three frames are screenshots of
-the report and are kept from the existing file. Needs Pillow and the DejaVu Sans Mono font.
+the report and are kept from the existing file. The summary line under `dataranger demo` is read from a
+real run of the installed package, so the counts cannot drift from what the demo prints. Needs Pillow,
+the DejaVu Sans Mono font and `dataranger` on the path.
 """
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
+import textwrap
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -46,6 +52,17 @@ def frame(lines, font):
     return im
 
 
+def demo_summary():
+    """The first line `dataranger demo` prints, wrapped to fit the terminal frame."""
+    exe = shutil.which("dataranger")
+    if not exe:
+        sys.exit("dataranger is not on the path; run `pip install -e .` first")
+    with tempfile.TemporaryDirectory() as tmp:
+        out = subprocess.run([exe, "demo"], cwd=tmp, capture_output=True, text=True, check=True).stdout
+    line = next(text for text in out.splitlines() if "incidents" in text)
+    return [("out", part) for part in textwrap.wrap(line.strip(), 50)]
+
+
 def main():
     version = sys.argv[1] if len(sys.argv) > 1 else re.search(
         r'__version__ = "([^"]+)"', (HERE.parents[1] / "src/dataranger/__init__.py").read_text()).group(1)
@@ -68,9 +85,7 @@ def main():
         ([install, installed, ("cmd", "datar")], 260),
         ([install, installed, ("cmd", "dataranger")], 260),
         ([install, installed, demo], 600),
-        ([install, installed, demo,
-          ("out", "37 incidents: 16 fixed, 5 checked and left alone,"),
-          ("out", "16 for you. Report: dataranger-demo/dashboard.html")], 2200),
+        ([install, installed, demo, *demo_summary()], 2600),
     ]
     frames = [frame(lines, font) for lines, _ in steps] + keep
     durations = [ms for _, ms in steps] + keep_ms

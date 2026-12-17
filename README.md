@@ -43,9 +43,9 @@ The demo patrols a sample payments table with planted problems and writes a repo
 
 <p align="center"><sub>Works with Snowflake · Postgres · dbt · DuckDB · CSV, Parquet and JSON Lines files · GitHub Actions · MCP</sub></p>
 
-![Installing DataRanger, running the demo, and opening a fixed incident in the report](https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/demo.gif)
+![Installing DataRanger, running the demo, then the report: a fix it proved and applied, and an incident it handed to a person](https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/demo.gif)
 
-For each incident the report shows every fix DataRanger tested on a copy and how far each one left the data from the source's control totals. Above, dividing one channel's amounts by 100 matches the source exactly, so that fix was applied; the same fix on every channel would have left a 99% gap. To run it on your own tables, see [Try it](#try-it).
+For each incident the report shows every fix DataRanger tested on a copy and how far each one left the data from the source's control totals. Above, dividing one channel's amounts by 100 matches the source exactly, so that fix was applied; the same fix on every channel would have left a 99% gap. The last frame is an incident it handed to a person: four fixes matched the totals equally well, so it did not pick one. To run it on your own tables, see [Try it](#try-it).
 
 If DataRanger is useful to you, a ⭐ on the repo helps other people find it.
 
