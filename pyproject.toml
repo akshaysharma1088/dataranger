@@ -26,7 +26,7 @@ test = ["pytest>=7", "ipython>=8", "pyyaml>=6", "pypdf>=4"]
 snowflake = ["snowflake-connector-python[pandas]>=3.12"]
 # patrol dbt models: `dataranger patrol --dbt-model ...` (add the snowflake, postgres or bigquery extra for those targets)
 dbt = ["pyyaml>=6"]
-# a dbt Postgres target: `pip install "dataranger[dbt,postgres]"`
+# a Postgres source (`patrol --postgres`) or a dbt Postgres target: `pip install "dataranger[postgres]"`
 postgres = ["psycopg[binary]>=3.1"]
 # a dbt BigQuery target (experimental): `pip install "dataranger[dbt,bigquery]"`
 bigquery = ["google-cloud-bigquery>=3"]

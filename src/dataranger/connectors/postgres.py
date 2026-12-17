@@ -1,13 +1,47 @@
-"""Read the tables behind a dbt Postgres target. Read-only: three SELECT statements, nothing else.
+"""Read Postgres tables: the tables behind a dbt target, or a patrol's own three tables. Read-only:
+SELECT statements, nothing else.
 
 Needs a Postgres driver: pip install "dataranger[postgres]" (psycopg 3; psycopg2 works too).
-The session is opened with default_transaction_read_only=on and application_name=dataranger.
+The session is opened with default_transaction_read_only=on and application_name=dataranger, so a
+write is refused by the server even for a superuser.
 """
 from __future__ import annotations
 
+import os
+from urllib.parse import urlsplit
+
 import pandas as pd
 
-INSTALL = 'The dbt Postgres target needs a Postgres driver: pip install "dataranger[postgres]"'
+from . import sql
+
+INSTALL = 'A Postgres source needs a Postgres driver: pip install "dataranger[postgres]"'
+
+# The DSN of `patrol --postgres`. An environment variable, never a flag value, so a password cannot
+# land in shell history or a job log.
+DSN_ENV = "DATARANGER_POSTGRES_URL"
+
+
+def dsn_from_env(name: str | None = None) -> str:
+    """The libpq DSN for a Postgres source, from the environment variable `name` (default DSN_ENV)."""
+    var = name or DSN_ENV
+    dsn = (os.environ.get(var) or "").strip()
+    if not dsn:
+        raise ValueError(f"no Postgres DSN in {var}: set it to a libpq URL, such as "
+                         f"postgresql://user:password@host:5432/dbname")
+    return dsn
+
+
+def _password_of(dsn: str) -> str | None:
+    try:
+        return urlsplit(dsn).password
+    except ValueError:  # a DSN libpq accepts but urlsplit cannot parse
+        return None
+
+
+def _scrub(text: str, params: dict) -> str:
+    """Remove the DSN's password from a driver message: a driver may echo the connection string."""
+    password = _password_of(str(params.get("dsn") or ""))
+    return text.replace(password, "***") if password else text
 
 # dbt-postgres profile key -> libpq connection argument
 PROFILE_KEYS = {
@@ -30,7 +64,11 @@ def _quote(name: str) -> str:
 
 
 def connect(params: dict):
-    """Open a read-only session with psycopg 3, or psycopg2 when that is what is installed."""
+    """Open a read-only session with psycopg 3, or psycopg2 when that is what is installed.
+
+    `params` is either a dbt profile's connection arguments, or `{"dsn": ...}` for a DSN from the
+    environment. The read-only `options` replaces any `options` inside the DSN, deliberately.
+    """
     try:
         import psycopg as driver
     except ImportError:
@@ -40,9 +78,10 @@ def connect(params: dict):
             raise SystemExit(INSTALL) from None
     params = dict(params)
     role = params.pop("role", None)
+    dsn = params.pop("dsn", None)
     params.setdefault("application_name", "dataranger")
     params["options"] = "-c default_transaction_read_only=on"
-    conn = driver.connect(**params)
+    conn = driver.connect(dsn, **params) if dsn else driver.connect(**params)
     if role:
         cur = conn.cursor()
         try:
@@ -69,14 +108,27 @@ def run_queries(queries, params: dict, opener=None) -> tuple:
     except SystemExit:
         raise
     except Exception as e:
-        raise ValueError(f"could not connect to Postgres: {_first_line(e)}") from None
+        raise ValueError(_scrub(f"could not connect to Postgres: {_first_line(e)}", params)) from None
     try:
         return tuple(_frame(conn, q) for q in queries)
     except Exception as e:
-        raise ValueError(f"Postgres query failed: {_first_line(e)}") from None
+        raise ValueError(_scrub(f"Postgres query failed: {_first_line(e)}", params)) from None
     finally:
         conn.close()
 
 
 def _first_line(e: Exception) -> str:
     return (str(e).strip().splitlines() or [type(e).__name__])[0]
+
+
+def from_postgres(table: str, ref_table: str, manifest_table: str, mapping, days: int | None = None,
+                  dsn: str | None = None, dsn_env: str | None = None, opener=None):
+    """Read facts, reference keys and control totals straight from Postgres, as `from_snowflake` does.
+
+    The DSN comes from `dsn`, or from the environment variable `dsn_env` (default DSN_ENV). `days` is
+    pushed into the facts and manifest SELECTs by `sql.build_queries`, so nothing is read whole and
+    filtered afterwards.
+    """
+    queries = sql.build_queries(table, ref_table, manifest_table, mapping, days)
+    params = {"dsn": dsn or dsn_from_env(dsn_env)}
+    return sql.normalize(*run_queries(queries, params, opener), mapping)
