@@ -160,6 +160,80 @@ def test_the_password_never_appears_in_a_connection_error():
     assert "could not connect to Postgres" in str(err.value)
 
 
+def test_the_password_is_scrubbed_from_a_keyword_value_dsn():
+    """libpq accepts `host=... password=...` as well as a URL, and that form has no URL to parse."""
+    dsn = "host=db.internal port=5432 user=ranger password=s3cret dbname=shop"
+
+    def refused(params):
+        raise RuntimeError(f'connection to server failed for "{dsn}"')
+
+    with pytest.raises(ValueError) as err:
+        pg.run_queries(["select 1"], {"dsn": dsn}, opener=refused)
+    text = str(err.value)
+    assert "s3cret" not in text
+    assert "***" in text, "nothing was scrubbed"
+    assert "could not connect to Postgres" in text
+
+
+def test_the_password_is_scrubbed_in_its_decoded_form_too():
+    """urlsplit returns the percent-encoded password; a driver may print the decoded one."""
+    dsn = "postgresql://ranger:p%40ssw0rd@db.internal:5432/shop"
+
+    def refused(params):
+        raise RuntimeError("could not translate host name: password authentication failed for "
+                           "user ranger with password p@ssw0rd (dsn p%40ssw0rd)")
+
+    with pytest.raises(ValueError) as err:
+        pg.run_queries(["select 1"], {"dsn": dsn}, opener=refused)
+    text = str(err.value)
+    assert "p@ssw0rd" not in text
+    assert "p%40ssw0rd" not in text
+    assert "***" in text, "nothing was scrubbed"
+
+
+def test_a_quoted_keyword_value_password_with_an_escaped_quote_is_scrubbed():
+    """libpq quoting: the value may be single-quoted, hold spaces, and escape a quote with a backslash."""
+    dsn = r"host=db.internal user=ranger password='a b\'c' dbname=shop"
+
+    def refused(params):
+        raise RuntimeError(f"could not connect using {dsn}")
+
+    with pytest.raises(ValueError) as err:
+        pg.run_queries(["select 1"], {"dsn": dsn}, opener=refused)
+    text = str(err.value)
+    assert "***" in text, "nothing was scrubbed"
+    assert "a b'c" not in text
+    assert r"a b\'c" not in text
+
+
+def test_an_overlapping_encoded_form_cannot_leave_a_partial():
+    """`100%` encodes to `100%25`; scrubbing the short form first would leave `***25` behind."""
+    dsn = "postgresql://ranger:100%25@db.internal:5432/shop"
+
+    def refused(params):
+        raise RuntimeError("password authentication failed with password 100%25 (decoded 100%)")
+
+    with pytest.raises(ValueError) as err:
+        pg.run_queries(["select 1"], {"dsn": dsn}, opener=refused)
+    text = str(err.value)
+    assert "***" in text, "nothing was scrubbed"
+    assert "100%25" not in text
+    assert "100%" not in text
+
+
+def test_a_quoted_keyword_value_password_is_scrubbed():
+    dsn = "host=db.internal user=ranger password='s3 cret' dbname=shop"
+
+    def refused(params):
+        raise RuntimeError(f"could not connect using {dsn}")
+
+    with pytest.raises(ValueError) as err:
+        pg.run_queries(["select 1"], {"dsn": dsn}, opener=refused)
+    text = str(err.value)
+    assert "s3 cret" not in text
+    assert "***" in text, "nothing was scrubbed"
+
+
 @needs_driver
 def test_the_password_never_appears_with_a_real_bad_dsn():
     dsn = "postgresql://ranger:sup3rs3cret@127.0.0.1:1/shop?connect_timeout=2"

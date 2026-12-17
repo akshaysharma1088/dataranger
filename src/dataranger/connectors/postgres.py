@@ -8,7 +8,8 @@ write is refused by the server even for a superuser.
 from __future__ import annotations
 
 import os
-from urllib.parse import urlsplit
+import re
+from urllib.parse import unquote, urlsplit
 
 import pandas as pd
 
@@ -31,17 +32,56 @@ def dsn_from_env(name: str | None = None) -> str:
     return dsn
 
 
-def _password_of(dsn: str) -> str | None:
-    try:
-        return urlsplit(dsn).password
-    except ValueError:  # a DSN libpq accepts but urlsplit cannot parse
-        return None
+# `password=...` in a keyword/value DSN, which libpq accepts and a URL parser cannot read: the value may
+# be bare, single-quoted or double-quoted, and quoted values may contain spaces.
+_KV_PASSWORD = re.compile(
+    r"(?:^|\s)password\s*=\s*(?:'((?:[^'\\]|\\.)*)'|\"((?:[^\"\\]|\\.)*)\"|(\S+))",
+    re.IGNORECASE,
+)
+
+
+def _unescape(value: str) -> str:
+    """libpq: inside a quoted keyword/value value, a backslash escapes the next character."""
+    return re.sub(r"\\(.)", r"\1", value)
+
+
+def _secrets_of(dsn: str) -> list[str]:
+    """Every form a driver might print the DSN's password in, longest first.
+
+    A URL DSN is scrubbed in both the percent-encoded form `urlsplit` returns and the decoded form a
+    driver would print, since a password with special characters differs between them. A keyword/value
+    DSN has no URL to parse, so its `password=` value is read directly.
+    """
+    dsn = (dsn or "").strip()
+    if not dsn:
+        return []
+    secrets: list[str] = []
+    if "://" in dsn:
+        try:
+            password = urlsplit(dsn).password
+        except ValueError:  # a DSN libpq accepts but urlsplit cannot parse
+            password = None
+        if password:
+            secrets.append(password)
+            decoded = unquote(password)
+            if decoded != password:
+                secrets.append(decoded)
+    else:
+        match = _KV_PASSWORD.search(dsn)
+        if match:
+            value = next((g for g in match.groups() if g is not None), "")
+            if value:
+                secrets.append(_unescape(value))
+                secrets.append(value)
+    # Longest first, so a form that contains another form cannot be scrubbed only in part.
+    return sorted({s for s in secrets if s}, key=len, reverse=True)
 
 
 def _scrub(text: str, params: dict) -> str:
     """Remove the DSN's password from a driver message: a driver may echo the connection string."""
-    password = _password_of(str(params.get("dsn") or ""))
-    return text.replace(password, "***") if password else text
+    for secret in _secrets_of(str(params.get("dsn") or "")):
+        text = text.replace(secret, "***")
+    return text
 
 # dbt-postgres profile key -> libpq connection argument
 PROFILE_KEYS = {
