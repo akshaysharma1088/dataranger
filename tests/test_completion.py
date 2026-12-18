@@ -87,3 +87,33 @@ def test_the_zsh_script_is_valid_zsh(tmp_path):
     path = tmp_path / "dataranger.zsh"
     path.write_text(zsh_script(build_parser()))
     subprocess.run(["zsh", "-n", str(path)], check=True)
+
+
+@pytest.mark.skipif(shutil.which("zsh") is None, reason="zsh is not installed here")
+def test_the_zsh_script_offers_candidates_in_a_real_zsh(tmp_path):
+    """Parsing is not completing: run the generated script in zsh and read what it offers.
+
+    `compadd` and `_files` are the only two completion builtins the script uses, so stubbing
+    them to print their words turns a completion into something a test can assert on.
+    """
+    script = tmp_path / "dataranger.zsh"
+    script.write_text(zsh_script(build_parser()))
+    driver = tmp_path / "driver.zsh"
+    driver.write_text("\n".join([
+        "autoload -Uz compinit && compinit -u",
+        f"source {script}",
+        'compadd() { shift; print -r -- "$@" }',
+        "_files() { : }",
+        "probe() { words=(\"$@\"); CURRENT=$#words; _dataranger }",
+        'print -r -- "--- top"',
+        'probe dataranger ""',
+        'print -r -- "--- patrol options"',
+        'probe dataranger patrol "--"',
+        'print -r -- "--- bench size"',
+        'probe dataranger bench --size ""',
+    ]) + "\n")
+    out = subprocess.run(["zsh", "-f", str(driver)], check=True, capture_output=True, text=True).stdout
+    top, patrol, bench = out.split("--- ")[1:]
+    assert "patrol" in top and "totals" in top
+    assert "--facts-file" in patrol and "--manifest-file" in patrol
+    assert "small" in bench and "medium" in bench and "large" in bench

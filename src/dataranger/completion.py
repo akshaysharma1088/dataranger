@@ -115,7 +115,7 @@ def zsh_script(parser: argparse.ArgumentParser) -> str:
         '    local command=""',
         "    local word",
         "    local -a candidates",
-        "    for word in ${words[2,-1]}; do",
+        "    for word in ${words[2,CURRENT-1]}; do",
         '        case "${word}" in',
         f"            {commands_pattern})",
         '                command="${word}"',
@@ -140,6 +140,12 @@ def zsh_script(parser: argparse.ArgumentParser) -> str:
         '    compadd -- "${candidates[@]}"',
         "    _files",
         "}",
+        # `compdef` comes from zsh's completion system. `eval "$(dataranger completion zsh)"` is
+        # often the first completion line in a .zshrc, so load it here rather than failing with
+        # "command not found: compdef" on a shell that has never run compinit.
+        "if ! (( $+functions[compdef] )); then",
+        "    autoload -Uz compinit && compinit",
+        "fi",
         "compdef _dataranger dataranger",
     ]
     return "\n".join(lines) + "\n"
