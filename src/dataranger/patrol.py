@@ -67,13 +67,17 @@ class Mapping:
             required.append((self.category, "--category"))
         self._require_columns(df, required, "facts table")
         amount = df[self.amount]
+        # An object column is not evidence of text: a column of Decimal amounts and an
+        # entirely empty column are both object columns, and both are read as numbers
+        # today. Refuse the column only when a value that is actually text is in it.
         if pd.api.types.is_object_dtype(amount) or pd.api.types.is_string_dtype(amount):
-            sample = next((v for v in amount if isinstance(v, str) and v.strip()), "")
-            raise SystemExit(
-                f"facts table column {self.amount!r} holds text, not numbers"
-                + (f" (first value {sample!r})" if sample else "")
-                + ": store amounts as numbers, or convert the column before patrol"
-            )
+            text = next((v for v in amount if isinstance(v, str) and v.strip()), None)
+            if text is not None:
+                raise SystemExit(
+                    f"facts table column {self.amount!r} holds text, not numbers"
+                    f" (first value {text!r})"
+                    ": store amounts as numbers, or convert the column before patrol"
+                )
 
     def validate_refs(self, df: pd.DataFrame) -> None:
         self._require_columns(df, [(self.ref_key, "--ref-key")], "reference table")
