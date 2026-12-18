@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Shell completion for bash and zsh** (#214, #228, contributed by @devsoniclk). `dataranger completion bash` and `dataranger completion zsh` print a completion script that you turn on with `eval "$(dataranger completion bash)"` in your profile. The word lists are generated from the argument parser itself, so a new sub-command or option appears in both shells without a second edit, and options with fixed choices (`bench --size`, `note --decision`) complete those. Options that take a file or a folder fall back to the shell's own path completion. The zsh script loads `compinit` itself when the shell has not run it yet, so the `eval` line can be the first completion line in a `.zshrc`. See the Shell completion section of `docs/getting-started.md`.
 - **Read `.xlsx` workbooks with `patrol`, `totals` and `--compare-to`** (#211, #227, contributed by @devsoniclk). Install `dataranger[excel]` and pass a workbook where a CSV would go; `--sheet` picks a sheet by name, and a wrong name lists the sheets it has. A `.xls` file is refused with a message saying to save it as `.xlsx`. An amount column that holds text is now refused, naming the column and its first text value, instead of being counted as zero; the check looks at the values, so a column of `Decimal` amounts and an entirely empty column still pass. It applies to every source a facts table can come from, not only to workbooks.
 
 ## 0.9.4 (2026-12-17)

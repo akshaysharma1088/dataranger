@@ -91,3 +91,17 @@ dataranger calibrate --audit report/audit.jsonl --labels reviewed.csv --alpha 0.
 ```
 
 `reviewed.csv` has columns `partition` and `verdict` (right or wrong). About 300 reviewed incidents certify a 1% target and about 60 certify 5%.
+
+## Shell completion
+
+`dataranger patrol` has more than thirty options, so completion is worth turning on. The scripts are generated from the same parser the command line uses, so they always match the installed version:
+
+```bash
+# bash: add this to ~/.bashrc
+eval "$(dataranger completion bash)"
+
+# zsh: add this to ~/.zshrc
+eval "$(dataranger completion zsh)"
+```
+
+Both complete sub-commands, option names, and the fixed choices of options that have them (for example `bench --size`). Options that take a file or a folder fall back to your shell's own path completion. `dataranger completion <shell>` only prints the script, so you can read it before adding it to your profile.
