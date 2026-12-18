@@ -29,7 +29,17 @@ patrol: unsupported file type for 'facts.xlsx': expected .csv, .tsv, .parquet, .
 
 **What it means.** The file loader infers the format from the file extension and only supports `.csv`, `.tsv`, `.parquet`, `.pq`, `.jsonl` and `.ndjson`, plus gzip (`.csv.gz`, `.tsv.gz`, `.jsonl.gz`, `.ndjson.gz`) and Zstandard (`.csv.zst`, `.tsv.zst`, `.jsonl.zst`, `.ndjson.zst`) for the text formats. A bare `.gz` or `.zst` does not say what is inside.
 
-**How to fix it.** Export or convert the file (for example, an Excel workbook or a single JSON document) to CSV, TSV, Parquet, or JSON Lines (one JSON object per line), then pass the converted path to `--facts-file`, `--ref-file`, or `--manifest-file`. Decompress `.bz2`, `.xz` or externally compressed Parquet files first.
+**How to fix it.** For a spreadsheet, install the optional extra (`pip install "dataranger[excel]"`) and pass the `.xlsx` itself; `--sheet NAME` reads a worksheet other than the first, and the old binary `.xls` has to be saved as `.xlsx` first. Anything else can be exported or converted to CSV, TSV, Parquet, or JSON Lines (one JSON object per line), then passed to `--facts-file`, `--ref-file`, or `--manifest-file`. Decompress `.bz2`, `.xz` or externally compressed Parquet files first.
+
+## Reading an `.xlsx` workbook
+
+```bash
+pip install "dataranger[excel]"
+dataranger patrol --facts-file payments.xlsx --sheet payments --ref-file customers.csv \
+    --manifest-file control_totals.csv --out report
+```
+
+A workbook is read with `openpyxl` into the same rows DuckDB would get from a CSV, so the first row is the header, empty rows and columns are dropped, and a column of dates comes back as dates rather than serial numbers. If the extra is not installed the error says `pip install "dataranger[excel]"`, and an amount column stored as text is refused with a message naming the column rather than counted as zero.
 
 ## Unsupported file type passed to `totals --out`
 

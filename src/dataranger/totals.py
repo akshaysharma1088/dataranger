@@ -17,6 +17,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from ._excel import is_workbook, read_sheet
 from .patrol import _quoted, _reader_for
 
 TOTAL = "*"
@@ -200,9 +201,13 @@ def _ident(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def _relation(con: duckdb.DuckDBPyConnection, table: str | None, path: str | None) -> str:
+def _relation(con: duckdb.DuckDBPyConnection, table: str | None, path: str | None,
+              sheet: str | None = None) -> str:
     if table:
         return _quoted(table)
+    if path and is_workbook(path):  # no DuckDB reader for a workbook: read it and register it
+        con.register("dataranger_facts", read_sheet(path, sheet))
+        return _quoted("dataranger_facts")
     return f"{_reader_for(path)}({_literal(path)})"
 
 
@@ -278,12 +283,12 @@ def control_totals(con: duckdb.DuckDBPyConnection, relation: str, date: str, seg
 def build(*, db: str | None = None, table: str | None = None, facts_file: str | None = None,
           date: str = "txn_date", segment: str = "channel", amount: str = "amount",
           key: str | None = None, min_max: bool = False,
-          distinct: tuple[str, ...] | list[str] = ()) -> pd.DataFrame:
-    """Read the source table (a DuckDB table or a CSV/Parquet file) and return its control totals."""
+          distinct: tuple[str, ...] | list[str] = (), sheet: str | None = None) -> pd.DataFrame:
+    """Read the source table (a DuckDB table, a CSV/Parquet file or a workbook) and return its control totals."""
     con = duckdb.connect(db, read_only=True) if db else duckdb.connect()
     try:
-        return control_totals(con, _relation(con, table if db else None, facts_file), date, segment, amount, key,
-                              min_max, distinct)
+        return control_totals(con, _relation(con, table if db else None, facts_file, sheet), date, segment, amount,
+                              key, min_max, distinct)
     finally:
         con.close()
 

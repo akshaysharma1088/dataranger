@@ -100,7 +100,7 @@ dataranger patrol --db warehouse.duckdb --table payments --ref-table customers \
     --date booking_date --segment channel --amount amount
 ```
 
-Or point it straight at exported files, no database needed. The reader follows the extension: `.csv`, `.tsv`, `.parquet`/`.pq` or `.jsonl`/`.ndjson`. CSV, TSV and JSON Lines exports can also use gzip (`.csv.gz`, `.tsv.gz`, `.jsonl.gz`, `.ndjson.gz`) or Zstandard (`.csv.zst`, `.tsv.zst`, `.jsonl.zst`, `.ndjson.zst`):
+Or point it straight at exported files, no database needed. The reader follows the extension: `.csv`, `.tsv`, `.parquet`/`.pq` or `.jsonl`/`.ndjson`. CSV, TSV and JSON Lines exports can also use gzip (`.csv.gz`, `.tsv.gz`, `.jsonl.gz`, `.ndjson.gz`) or Zstandard (`.csv.zst`, `.tsv.zst`, `.jsonl.zst`, `.ndjson.zst`). A spreadsheet can be read directly too: `pip install "dataranger[excel]"` and pass the `.xlsx`, with `--sheet NAME` when the data is not on the first worksheet (the old binary `.xls` is not supported, so save it as `.xlsx`):
 
 ```bash
 dataranger patrol --facts-file payments.csv --ref-file customers.csv \

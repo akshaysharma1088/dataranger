@@ -136,6 +136,7 @@ def main(argv=None):
     files.add_argument("--facts-file", help=f"facts as {INPUT_FORMATS}")
     files.add_argument("--ref-file", help=f"reference (customers) as {INPUT_FORMATS}")
     files.add_argument("--manifest-file", help=f"control totals as {INPUT_FORMATS}")
+    files.add_argument("--sheet", help="worksheet to read from an .xlsx workbook (default: the first sheet)")
     dbt = pt.add_argument_group("dbt source")
     dbt.add_argument("--dbt-model", help="dbt fact model to patrol; column mapping can live in its meta.dataranger block")
     dbt.add_argument("--dbt-project-dir", default=".", help="folder with dbt_project.yml (default: current folder)")
@@ -187,6 +188,7 @@ def main(argv=None):
     tsrc.add_argument("--db", help="DuckDB database file")
     tsrc.add_argument("--table", help="source table in the DuckDB database")
     tsrc.add_argument("--facts-file", help=f"source as {INPUT_FORMATS}")
+    tsrc.add_argument("--sheet", help="worksheet to read from an .xlsx workbook (default: the first sheet)")
     tt.add_argument("--date", default="txn_date", help="partition date column (default: txn_date)")
     tt.add_argument("--segment", default="channel", help="segment column, such as channel (default: channel)")
     tt.add_argument("--amount", default="amount", help="amount column (default: amount)")
@@ -346,7 +348,7 @@ def main(argv=None):
                     parser.error("totals: --out is the --facts-file; write the totals to another file")
             totals = build(db=args.db, table=args.table, facts_file=args.facts_file,
                            date=args.date, segment=args.segment, amount=args.amount, key=args.key,
-                           min_max="min_max" in extras, distinct=args.distinct)
+                           min_max="min_max" in extras, distinct=args.distinct, sheet=args.sheet)
             if args.out:
                 write_file(args.out, totals)
             else:
@@ -452,8 +454,10 @@ def main(argv=None):
                 missing = [n for n, v in zip(("--facts-file", "--ref-file", "--manifest-file"), file_given) if not v]
                 if missing:
                     parser.error(f"patrol: missing {', '.join(missing)} for the file source")
+                # only pass `sheet` when it was asked for, so a caller that stubs from_files keeps working
+                workbook_sheet = {"sheet": args.sheet} if args.sheet else {}
                 facts, refs, man = from_files(args.facts_file, args.ref_file, args.manifest_file,
-                                              args.days, mp.date)
+                                              args.days, mp.date, **workbook_sheet)
                 facts, man = sql.filter_days(facts, man, mp, args.days)
                 table = args.table or Path(args.facts_file).stem
         except ValueError as e:
