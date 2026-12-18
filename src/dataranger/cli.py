@@ -4,6 +4,7 @@ import os
 import sys
 
 from . import __version__
+from .completion import RENDERERS, SHELLS
 from ._file_formats import INPUT_FORMATS
 
 STAGES = [
@@ -105,7 +106,12 @@ def _open_dashboard(out, *, protect_stdout=False):
         print(f"Could not open a browser; open {dashboard} manually.", file=sys.stderr)
 
 
-def main(argv=None):
+def build_parser() -> argparse.ArgumentParser:
+    """The command line parser.
+
+    Built in one place so the shell completion scripts can read it: `dataranger completion`
+    renders its word lists from this parser, so a new option needs no second edit.
+    """
     parser = argparse.ArgumentParser(prog="dataranger", description=__doc__)
     parser.add_argument("--version", action="version", version=f"dataranger {__version__}")
     sub = parser.add_subparsers(dest="command")
@@ -231,6 +237,13 @@ def main(argv=None):
     nt.add_argument("--checked", required=True, help="what the hold was checked against")
     nt.add_argument("--decision", required=True, choices=["released", "kept", "fixed-by-hand"],
                     help="resolution decision (released, kept, or fixed-by-hand)")
+    cp = sub.add_parser("completion", help="print a shell completion script for bash or zsh")
+    cp.add_argument("shell", choices=list(SHELLS), help="shell to print the script for")
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "calibrate":
         import json
@@ -241,7 +254,7 @@ def main(argv=None):
         except pd.errors.EmptyDataError:
             lab = pd.DataFrame()
         if lab.empty:
-            cb.error(f"{args.labels} has no reviewed incidents; add rows with partition and verdict (right or wrong).")
+            parser.error(f"{args.labels} has no reviewed incidents; add rows with partition and verdict (right or wrong).")
         missing = [col for col in ("partition", "verdict") if col not in lab.columns]
         if missing:
             raise SystemExit(f"{args.labels}: missing column(s) {', '.join(missing)}; "
@@ -546,6 +559,9 @@ def main(argv=None):
     if args.command == "plan":
         for i, (name, what) in enumerate(STAGES, 1):
             print(f"{i}. {name}: {what}")
+        return 0
+    if args.command == "completion":
+        print(RENDERERS[args.shell](parser), end="")
         return 0
     parser.print_help()
     return 0

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Shell completion for bash and zsh** (#214, #228, contributed by @devsoniclk). `dataranger completion bash` and `dataranger completion zsh` print a completion script that you turn on with `eval "$(dataranger completion bash)"` in your profile. The word lists are generated from the argument parser itself, so a new sub-command or option appears in both shells without a second edit, and options with fixed choices (`bench --size`, `note --decision`) complete those. Options that take a file or a folder fall back to the shell's own path completion. See the Shell completion section of `docs/getting-started.md`.
+
 ## 0.9.4 (2026-12-17)
 
 Two new places DataRanger can work: it reads a Postgres database directly, and it can page PagerDuty when an incident needs a person. All nine changes below came from contributors outside the project. The engine is the same as 0.9.3: upgrading changes nothing about how a patrol detects, fixes or escalates.
