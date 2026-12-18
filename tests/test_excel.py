@@ -139,3 +139,16 @@ def test_totals_reads_a_workbook(tmp_path, capsys):
     written = pd.read_csv(out)
     assert out.exists() and len(written) == 4, "one row per day and per segment"
     assert sorted(written["amount"].tolist()) == [30.0, 30.0, 30.0, 30.0]
+
+
+def test_a_sheet_with_no_workbook_behind_it_is_refused(tmp_path):
+    """`--sheet` used to be dropped in silence when every input was a CSV."""
+    for name, frame in (("facts", FACTS), ("refs", REFS), ("manifest", MANIFEST)):
+        frame.to_csv(tmp_path / f"{name}.csv", index=False)
+    args = ["--facts-file", str(tmp_path / "facts.csv"), "--ref-file", str(tmp_path / "refs.csv"),
+            "--manifest-file", str(tmp_path / "manifest.csv"), "--out", str(tmp_path / "report")]
+    with pytest.raises(SystemExit, match=r"--sheet 'data' names a worksheet, but none of"):
+        main(["patrol", *args, "--sheet", "data"])
+    with pytest.raises(SystemExit, match=r"names a worksheet, but .* is not an .xlsx workbook"):
+        main(["totals", "--facts-file", str(tmp_path / "facts.csv"), "--sheet", "data",
+              "--out", str(tmp_path / "totals.csv")])

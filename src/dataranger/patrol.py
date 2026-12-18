@@ -372,6 +372,13 @@ def from_files(
     can also end in .gz or .zst (for example payments.csv.zst). An .xlsx workbook is read with the
     optional `excel` extra, the first sheet unless `sheet` names another.
     """
+    if sheet is not None and not any(is_workbook(p) for p in (facts, refs, manifest)):
+        # A worksheet name with no workbook behind it used to be dropped in silence, which reads as
+        # "the flag did nothing" rather than "there was nothing to apply it to".
+        raise ValueError(
+            f"--sheet {sheet!r} names a worksheet, but none of --facts-file, --ref-file or "
+            "--manifest-file is an .xlsx workbook"
+        )
     since = sql.cutoff(days, today)
     con = duckdb.connect()
     try:

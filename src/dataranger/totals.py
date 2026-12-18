@@ -205,6 +205,8 @@ def _relation(con: duckdb.DuckDBPyConnection, table: str | None, path: str | Non
               sheet: str | None = None) -> str:
     if table:
         return _quoted(table)
+    if sheet is not None and path and not is_workbook(path):
+        raise ValueError(f"--sheet {sheet!r} names a worksheet, but {path!r} is not an .xlsx workbook")
     if path and is_workbook(path):  # no DuckDB reader for a workbook: read it and register it
         con.register("dataranger_facts", read_sheet(path, sheet))
         return _quoted("dataranger_facts")
