@@ -49,16 +49,25 @@ def patrol_args(tmp_path):
             "--table", "gold.payments", "--out", str(tmp_path / "report")]
 
 
-@pytest.fixture
-def clean_patrol(tmp_path, monkeypatch):
+def stub_clean_patrol(monkeypatch):
+    """Make every later patrol in the test find nothing, so it is clean."""
     import dataranger.patrol as patrol_module
 
     monkeypatch.setattr(patrol_module, "from_files", lambda *args: (None, None, None))
     monkeypatch.setattr(patrol_module, "patrol",
                         lambda *args, **kwargs: SimpleNamespace(incidents=[], days=[1, 2], rows=10))
     monkeypatch.setattr(patrol_module, "write_outputs", lambda *args, **kwargs: None)
+
+
+def clean_patrol_args(tmp_path, table="gold.payments"):
     return ["patrol", "--facts-file", "facts.csv", "--ref-file", "refs.csv",
-            "--manifest-file", "manifest.csv", "--table", "gold.payments", "--out", str(tmp_path)]
+            "--manifest-file", "manifest.csv", "--table", table, "--out", str(tmp_path)]
+
+
+@pytest.fixture
+def clean_patrol(tmp_path, monkeypatch):
+    stub_clean_patrol(monkeypatch)
+    return clean_patrol_args(tmp_path)
 
 
 def test_escalation_posts_the_summary(webhook, patrol_args, capsys):
@@ -247,14 +256,46 @@ def test_pagerduty_gets_a_trigger_event_with_the_routing_key(pagerduty, patrol_a
 
 
 @pytest.mark.parametrize("url", [PAGERDUTY_URL, "https://events.eu.pagerduty.com/v2/enqueue"])
-def test_pagerduty_payload_for_a_patrol_where_nothing_needs_a_person(url, monkeypatch):
+def test_pagerduty_payload_for_a_patrol_where_nothing_needs_a_person_is_a_resolve(url, monkeypatch):
     monkeypatch.setenv("DATARANGER_PAGERDUTY_ROUTING_KEY", ROUTING_KEY)
     text = "## DataRanger patrol: `gold.payments`\n\n**0 incidents** across 2 days and 10 rows: " \
            "0 fix proven safe, 0 checked and left alone, **0 need a person**.\n\nNothing needs a person.\n"
-    event = payload(url, text)["payload"]
-    assert event["severity"] == "info"
-    assert event["summary"] == ("DataRanger patrol of gold.payments: 0 incidents across 2 days and 10 rows: "
-                                "0 fix proven safe, 0 checked and left alone, 0 need a person.")
+    assert payload(url, text) == {"routing_key": ROUTING_KEY, "event_action": "resolve",
+                                  "dedup_key": "dataranger:gold.payments"}
+
+
+def test_a_clean_patrol_after_one_that_needs_a_person_resolves_the_same_alert(pagerduty, patrol_args, tmp_path,
+                                                                              monkeypatch, capsys):
+    assert main(patrol_args + ["--notify-webhook", PAGERDUTY_URL]) == 0
+    stub_clean_patrol(monkeypatch)
+    assert main(clean_patrol_args(tmp_path / "clean") + ["--notify-webhook", PAGERDUTY_URL, "--notify-always"]) == 0
+    trigger, resolve = (request["body"] for request in pagerduty)
+    assert [trigger["event_action"], resolve["event_action"]] == ["trigger", "resolve"]
+    assert trigger["dedup_key"] == resolve["dedup_key"] == "dataranger:gold.payments"
+    assert resolve == {"routing_key": ROUTING_KEY, "event_action": "resolve", "dedup_key": "dataranger:gold.payments"}
+    captured = capsys.readouterr()
+    assert ROUTING_KEY not in captured.out + captured.err
+
+
+def test_a_clean_patrol_resolves_only_its_own_tables_alert(pagerduty, clean_patrol, tmp_path):
+    refunds = clean_patrol_args(tmp_path, table="gold.refunds")
+    assert main(refunds + ["--notify-webhook", PAGERDUTY_URL, "--notify-always"]) == 0
+    (request,) = pagerduty
+    assert request["body"]["event_action"] == "resolve"
+    assert request["body"]["dedup_key"] == "dataranger:gold.refunds"
+
+
+def test_a_clean_patrol_without_notify_always_sends_nothing_to_pagerduty(pagerduty, clean_patrol):
+    assert main(clean_patrol + ["--notify-webhook", PAGERDUTY_URL]) == 0
+    assert pagerduty == []
+
+
+def test_a_clean_patrol_without_a_routing_key_sends_no_resolve(pagerduty, clean_patrol, capsys, monkeypatch):
+    monkeypatch.delenv("DATARANGER_PAGERDUTY_ROUTING_KEY")
+    assert main(clean_patrol + ["--notify-webhook", PAGERDUTY_URL, "--notify-always"]) == 0
+    assert pagerduty == []
+    assert ("could not post to the webhook: set DATARANGER_PAGERDUTY_ROUTING_KEY to the routing key of a "
+            "PagerDuty service; nothing was sent") in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("fail_on_escalate, expected_code", [(False, 0), (True, 2)])

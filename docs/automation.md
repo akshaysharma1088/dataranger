@@ -66,7 +66,7 @@ Supported incoming webhooks (detected automatically from the URL host):
 - **Microsoft Teams Workflows** (`.logic.azure.com`, `.powerplatform.com`; sent as an Adaptive Card)
 - **Discord** (`discord.com`, `discordapp.com`; sent as `{"content": ...}`, cut at 2,000 characters)
 - **Google Chat** (`chat.googleapis.com`; sent as `{"text": ...}` with plain-line formatting instead of Markdown tables, cut at 4,096 characters)
-- **PagerDuty** (`events.pagerduty.com`, `events.eu.pagerduty.com`; sent as an Events API v2 trigger event, see below)
+- **PagerDuty** (`events.pagerduty.com`, `events.eu.pagerduty.com`; sent as an Events API v2 trigger or resolve event, see below)
 
 ### PagerDuty
 
@@ -82,6 +82,6 @@ dataranger patrol ... --notify-webhook https://events.pagerduty.com/v2/enqueue
 
 For an account in PagerDuty's EU region use `https://events.eu.pagerduty.com/v2/enqueue`.
 
-The page is a `trigger` event. Its summary names the table, counts the incidents and lists the partitions that need a person, cut at a partition to fit PagerDuty's 1,024-character limit with a count of what was left out. The full patrol summary is in the event's details. The source is the table name and the severity is `error`. Every event for a table carries the same `dedup_key`, `dataranger:<table>`, so a patrol that runs on a schedule updates the one open alert for that table instead of paging again on every run; once the alert is resolved, the next patrol that finds a problem opens a new one. With `--notify-always`, a patrol where nothing needs a person also sends an event, with severity `info`: route `info` events away from paging rules, or leave `--notify-always` off for PagerDuty.
+The page is a `trigger` event. Its summary names the table, counts the incidents and lists the partitions that need a person, cut at a partition to fit PagerDuty's 1,024-character limit with a count of what was left out. The full patrol summary is in the event's details. The source is the table name and the severity is `error`. Every event for a table carries the same `dedup_key`, `dataranger:<table>`, so a patrol that runs on a schedule updates the one open alert for that table instead of paging again on every run; once the alert is resolved, the next patrol that finds a problem opens a new one. With `--notify-always`, a patrol where nothing needs a person sends a `resolve` event with the same `dedup_key`, which closes that table's open alert, so it no longer has to be closed by hand once the data is fine again. A resolve when no alert is open does nothing, so DataRanger keeps nothing between runs, and a clean patrol of one table never closes another table's alert. Without `--notify-always`, a clean patrol sends nothing and the alert stays open until someone resolves it.
 
 If `DATARANGER_PAGERDUTY_ROUTING_KEY` is not set, nothing is sent and the patrol prints a note to stderr; the exit code does not change. DataRanger never prints the routing key.

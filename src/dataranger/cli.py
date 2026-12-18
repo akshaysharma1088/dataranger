@@ -188,7 +188,8 @@ def build_parser() -> argparse.ArgumentParser:
                          "PagerDuty (needs DATARANGER_PAGERDUTY_ROUTING_KEY), when an incident needs a person "
                          "(default: DATARANGER_WEBHOOK)")
     pt.add_argument("--notify-always", action="store_true",
-                    help="with a webhook, also post when nothing needs a person")
+                    help="with a webhook, also post when nothing needs a person; on PagerDuty this resolves the "
+                         "table's open alert")
     tt = sub.add_parser("totals", help="build control totals for patrol from the raw table, or from a trailer")
     tsrc = tt.add_argument_group("source (the raw or landing table the facts are loaded from)")
     tsrc.add_argument("--db", help="DuckDB database file")

@@ -23,9 +23,9 @@ DISCORD_LIMIT = 2000
 GOOGLE_CHAT_HOSTS = ("chat.googleapis.com",)
 GOOGLE_CHAT_LIMIT = 4096
 
-# PagerDuty's Events API v2 wants a trigger event that carries a routing key, which is read from the
-# environment because the URL alone is the same for every PagerDuty service. Its summary holds at most
-# 1,024 characters.
+# PagerDuty's Events API v2 wants a trigger or resolve event that carries a routing key, which is read from
+# the environment because the URL alone is the same for every PagerDuty service. A trigger's summary holds
+# at most 1,024 characters.
 PAGERDUTY_HOSTS = ("events.pagerduty.com", "events.eu.pagerduty.com")
 PAGERDUTY_KEY_ENV = "DATARANGER_PAGERDUTY_ROUTING_KEY"
 PAGERDUTY_SUMMARY_LIMIT = 1024
@@ -149,17 +149,23 @@ def _pagerduty_summary(text: str) -> tuple[str, str]:
     return table, summary[:PAGERDUTY_SUMMARY_LIMIT]
 
 
+def _pagerduty_dedup_key(table: str) -> str:
+    """The ``dedup_key`` for every event about ``table``, so a trigger and a later resolve name the same alert."""
+    return (f"dataranger:{table}" if table else "dataranger")[:PAGERDUTY_DEDUP_KEY_LIMIT]
+
+
 def _pagerduty_event(text: str, routing_key: str) -> dict:
-    """An Events API v2 trigger event for the summary ``text``. Its severity is ``error`` when an incident needs
-    a person and ``info`` for a ``--notify-always`` post about a patrol where nothing does. Its ``dedup_key`` is
-    the same for every patrol of a table, so a scheduled patrol updates the one open alert instead of opening a
-    new one on each run."""
+    """An Events API v2 event for the summary ``text``. When an incident needs a person it is a ``trigger`` with
+    severity ``error``. When nothing does (a ``--notify-always`` post) it is a ``resolve``, which closes the
+    table's open alert; PagerDuty drops a resolve when no alert is open, so nothing is kept between runs. Both
+    carry the same ``dedup_key`` for every patrol of a table, so a scheduled patrol updates the one open alert
+    instead of opening a new one on each run, and a clean patrol of one table never closes another's alert."""
     table, summary = _pagerduty_summary(text)
-    severity = "info" if "Nothing needs a person." in text else "error"
-    dedup_key = f"dataranger:{table}" if table else "dataranger"
-    return {"routing_key": routing_key, "event_action": "trigger",
-            "dedup_key": dedup_key[:PAGERDUTY_DEDUP_KEY_LIMIT],
-            "payload": {"summary": summary, "source": table or "dataranger", "severity": severity,
+    dedup_key = _pagerduty_dedup_key(table)
+    if "Nothing needs a person." in text:
+        return {"routing_key": routing_key, "event_action": "resolve", "dedup_key": dedup_key}
+    return {"routing_key": routing_key, "event_action": "trigger", "dedup_key": dedup_key,
+            "payload": {"summary": summary, "source": table or "dataranger", "severity": "error",
                         "component": "dataranger", "custom_details": {"patrol summary": text}}}
 
 
@@ -172,8 +178,9 @@ def payload(url: str, text: str) -> dict:
     ``{"content": text}`` for Discord (cut to its 2,000 character limit), ``{"text": ...}``
     with plain-line formatting for Google Chat (``chat.googleapis.com``, cut to 4,096 characters),
     an Adaptive Card message holding the same text for a Teams Workflows webhook, and an Events API v2
-    trigger event for PagerDuty (``events.pagerduty.com``), with the routing key from
-    ``DATARANGER_PAGERDUTY_ROUTING_KEY``. Raises ValueError for a PagerDuty URL when that key is not set."""
+    event for PagerDuty (``events.pagerduty.com``), with the routing key from ``DATARANGER_PAGERDUTY_ROUTING_KEY``:
+    a trigger when an incident needs a person, and a resolve of the table's alert when nothing does. Raises
+    ValueError for a PagerDuty URL when that key is not set."""
     host = (urlsplit(url).hostname or "").lower()
     if host in PAGERDUTY_HOSTS:
         routing_key = os.environ.get(PAGERDUTY_KEY_ENV, "").strip()
