@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import duckdb
 import pandas as pd
@@ -129,3 +130,47 @@ def test_patrol_single_valued_category_no_runtime_warning():
         assert res is not None
         findings = detect({**case.warehouse, "transactions": facts}, sorted(man["txn_date"].unique()))
         assert isinstance(findings, list)
+
+
+def test_segment_labels_are_text_on_both_sides():
+    """The control totals write the segment as text, so the facts have to be compared as text too.
+
+    `totals` casts the segment to varchar to put '*' on the whole-day row, and an integer `channel`
+    in the facts then matched nothing: the patrol crashed in the context builder, sorting a set of
+    mixed strings and integers.
+    """
+    facts = pd.DataFrame({"txn_id": ["a", "b"], "customer_id": ["c1", "c2"],
+                          "txn_date": ["2026-12-18", "2026-12-18"], "channel": [1, 2],
+                          "category": ["a", "a"], "amount": [10.0, 5.0]})
+    man = pd.DataFrame({"txn_date": [date(2026, 12, 18)], "channel": ["*"], "n": [2], "amount": [15.0]})
+    mp = Mapping()
+    assert mp.to_internal(facts)["channel"].tolist() == ["1", "2"]
+    assert mp.totals_to_internal(man)["channel"].tolist() == ["*"]
+
+
+def test_a_missing_segment_stays_missing():
+    """Rows with no segment count toward the whole day only, so the label must not become 'nan'."""
+    facts = pd.DataFrame({"txn_id": ["a"], "customer_id": ["c1"], "txn_date": ["2026-12-18"],
+                          "channel": [None], "category": ["a"], "amount": [10.0]})
+    assert pd.isna(Mapping().to_internal(facts)["channel"].tolist()[0])
+
+
+def test_cli_patrol_accepts_totals_built_from_a_facts_file_with_a_numeric_segment(tmp_path):
+    """The documented flow: build control totals from your own file, then patrol against them."""
+    rows = ["txn_id,customer_id,txn_date,channel,amount"]
+    for day in ("2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"):
+        rows += [f"t1-{day},c1,{day},1,10.00", f"t2-{day},c2,{day},1,20.00", f"t3-{day},c2,{day},2,5.00"]
+    facts = tmp_path / "facts.csv"
+    facts.write_text("\n".join(rows) + "\n")
+    refs = tmp_path / "refs.csv"
+    refs.write_text("customer_id,name\nc1,Ann\nc2,Bob\n")
+    totals = tmp_path / "totals.csv"
+    assert main(["totals", "--facts-file", str(facts), "--out", str(totals)]) == 0
+
+    out = tmp_path / "report"
+    assert main(["patrol", "--facts-file", str(facts), "--ref-file", str(refs),
+                 "--manifest-file", str(totals), "--out", str(out)]) == 0
+    page = (out / "dashboard.html").read_text()
+    data = json.loads(page.split('<script type="application/json" id="data">')[1].split("</script>")[0])
+    channels = {c for inc in data["incidents"] for c in (inc.get("channels") or {})}
+    assert channels <= {"1", "2"}, channels

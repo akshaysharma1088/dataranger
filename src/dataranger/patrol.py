@@ -33,6 +33,17 @@ DEFAULT_LAMBDA = 0.0135
 INTERNAL = ("txn_id", "customer_id", "txn_date", "channel", "category", "amount")
 
 
+def _segment_text(values: pd.Series) -> pd.Series:
+    """Segment labels as text, on the facts and on the control totals alike.
+
+    The control totals write the segment as text, because the whole-day row is the literal ``'*'``;
+    an integer ``channel`` in the facts then matched none of its own totals and the patrol crashed
+    sorting a set that held both ``'1'`` and ``1``. A missing segment stays missing, since rows with
+    no segment count toward the whole day only.
+    """
+    return values.map(lambda v: v if pd.isna(v) else str(v))
+
+
 @dataclass
 class Mapping:
     key: str = "txn_id"
@@ -101,6 +112,7 @@ class Mapping:
         if "category" not in out:
             out["category"] = "all"
         out["txn_date"] = pd.to_datetime(out["txn_date"]).dt.date
+        out["channel"] = _segment_text(out["channel"])
         return out[list(INTERNAL)]
 
     def totals_to_internal(self, manifest: pd.DataFrame) -> pd.DataFrame:
@@ -119,6 +131,7 @@ class Mapping:
                 names[c] = "distinct_" + internal.get(low[len("distinct_"):], low[len("distinct_"):])
         man = manifest.rename(columns=names).copy()
         man["txn_date"] = pd.to_datetime(man["txn_date"]).dt.date
+        man["channel"] = _segment_text(man["channel"])
         return man
 
     def to_user(self, df: pd.DataFrame) -> pd.DataFrame:
