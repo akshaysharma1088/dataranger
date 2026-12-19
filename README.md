@@ -346,7 +346,7 @@ safe to apply without waking anyone up.
   <img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/runs-where-your-data-lives.jpg?v=4" alt="DataRanger reads from Snowflake, dbt models, DuckDB and files, and runs from the command line, a GitHub Action or an AI agent" width="820">
 </p>
 
-DataRanger reads from Snowflake, Postgres, dbt models, DuckDB and files, and runs from the command line, a GitHub Action or an AI agent. Whatever the source, a patrol is three `SELECT` statements: nothing is written back.
+DataRanger reads from Snowflake, Postgres, MySQL and MariaDB, dbt models, DuckDB and files, and runs from the command line, a GitHub Action or an AI agent. Whatever the source, a patrol is three `SELECT` statements: nothing is written back.
 
 To run it on a schedule, see the [GitHub Actions example](examples/scheduled/README.md) and the [Airflow DAG example](examples/airflow/README.md).
 
@@ -400,6 +400,23 @@ The DSN comes from an environment variable, never from a flag, so a password doe
 The session is opened with `default_transaction_read_only=on`, so a write is refused by the server even for a superuser. DataRanger runs three `SELECT` statements and nothing else, selects only the mapped columns, and pushes `--days` into the facts and control-totals queries, so a partitioned table is read only for the window. Table names may be qualified, such as `public.transactions`.
 
 One difference from the other sources: Postgres has no comment-based metadata reader here, so the metadata check that `--db` and `--snowflake` run is skipped on this path.
+
+</details>
+
+<details>
+<summary><b>MySQL and MariaDB</b> &nbsp;·&nbsp; read-only, same patrol</summary>
+
+```bash
+pip install "dataranger[mysql]"
+export DATARANGER_MYSQL_URL="mysql://ranger:password@localhost:3306/shop"
+dataranger patrol --mysql --table transactions --ref-table customers \
+    --manifest-table control_totals --key txn_id --reference customer_id \
+    --date txn_date --segment channel --amount amount --days 45
+```
+
+One source covers both servers: PyMySQL talks to MySQL and MariaDB alike, and the URL may start with `mysql://` or `mariadb://`. As with Postgres, the URL comes from an environment variable, never from a flag; `--mysql PATROL_MYSQL` reads the variable named there instead of `DATARANGER_MYSQL_URL`, and the password is scrubbed from errors.
+
+The session runs `SET SESSION TRANSACTION READ ONLY` before the first query, so a write is refused by the server even for `root`. DataRanger runs three `SELECT` statements and nothing else, writes every name in backticks, and pushes `--days` into the facts and control-totals queries. As on the Postgres path, the metadata check is skipped. See [docs/mysql.md](docs/mysql.md).
 
 </details>
 

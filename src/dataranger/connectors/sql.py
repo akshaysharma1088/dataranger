@@ -15,7 +15,7 @@ def relation(name: str, what: str = "table", backticks: bool = False) -> str:
     """Check a possibly qualified table name (db.schema.table, parts may be "quoted") and return it unchanged.
 
     Names go straight into SQL, so anything that is not a plain or quoted identifier is refused. With
-    `backticks` (BigQuery), parts may be `quoted` with backticks instead.
+    `backticks` (BigQuery, MySQL), parts may be `quoted` with backticks instead.
     """
     parts = re.findall(r'"[^"]*"|`[^`]*`|[^.]+', name or "")
     quoted = (lambda p: _QUOTED.fullmatch(p) or _BACKTICKED.fullmatch(p)) if backticks else _QUOTED.fullmatch
@@ -29,6 +29,17 @@ def column(name: str, what: str = "column") -> str:
     if not name or not _SIMPLE.fullmatch(name):
         raise ValueError(f"{what} name {name!r} is not valid: use letters, digits and underscores")
     return name
+
+
+def backticked(name: str) -> str:
+    """A checked identifier or qualified table name written for MySQL and MariaDB: every part in `backticks`.
+
+    MySQL reads "double quotes" as a string unless ANSI_QUOTES is on, so a "quoted" part becomes `quoted`,
+    and plain parts are quoted too, so a column named like a reserved word (key, order) still works. A backtick
+    inside a "quoted" part is doubled, which is how MySQL escapes it.
+    """
+    parts = re.findall(r'"[^"]*"|`[^`]*`|[^.]+', name)
+    return ".".join("`" + (p[1:-1] if p[0] in "\"`" else p).replace("`", "``") + "`" for p in parts)
 
 
 def cutoff(days: int | None, today: date | None = None) -> date | None:
@@ -49,22 +60,30 @@ def build_queries(table: str, ref_table: str, manifest_table: str, mapping, days
     literal (BigQuery has no :: cast). BigQuery coerces that literal to the date column's own type, so the cutoff
     works for DATE, DATETIME and TIMESTAMP columns (a TIMESTAMP is compared at 00:00 UTC). The column itself is
     not wrapped in a function, so a table partitioned on it is still pruned to the --days window.
+
+    dialect "mysql" (MySQL and MariaDB) writes every table and column name in `backticks` and the cutoff as a
+    standard DATE '...' literal, which both servers compare with DATE and DATETIME columns. Here too the column is
+    not wrapped in a function, so an index or a partition on it can still be used.
     """
-    bigquery = dialect == "bigquery"
+    bigquery, mysql = dialect == "bigquery", dialect == "mysql"
     since = cutoff(days, today)
-    literal = (f"'{since.isoformat()}'" if bigquery else f"'{since.isoformat()}'::date") if since else ""
-    where = f" where {column(mapping.date, 'date column')} >= {literal}" if since else ""
+    literal = ""
+    if since:
+        literal = (f"'{since.isoformat()}'" if bigquery else f"DATE '{since.isoformat()}'" if mysql
+                   else f"'{since.isoformat()}'::date")
+    name = backticked if mysql else (lambda n: n)
+    where = f" where {name(column(mapping.date, 'date column'))} >= {literal}" if since else ""
     fact_cols = [mapping.key, mapping.reference, mapping.date, mapping.segment, mapping.amount]
     if mapping.category:
         fact_cols.append(mapping.category)
     fact_cols = list(dict.fromkeys(column(c) for c in fact_cols))
     column(mapping.segment, "segment column")
-    facts, refs, totals = (relation(name, what, backticks=bigquery) for name, what in
+    facts, refs, totals = (name(relation(table_name, what, backticks=bigquery or mysql)) for table_name, what in
                            ((table, "fact table"), (ref_table, "reference table"),
                             (manifest_table, "control totals table")))
     return (
-        f"select {', '.join(fact_cols)} from {facts}{where}",
-        f"select distinct {column(mapping.ref_key, 'reference key')} from {refs}",
+        f"select {', '.join(name(c) for c in fact_cols)} from {facts}{where}",
+        f"select distinct {name(column(mapping.ref_key, 'reference key'))} from {refs}",
         f"select * from {totals}{where}",  # every column: the table is small, and optional measures ride along
     )
 
