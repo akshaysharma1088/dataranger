@@ -174,3 +174,61 @@ def test_cli_patrol_accepts_totals_built_from_a_facts_file_with_a_numeric_segmen
     data = json.loads(page.split('<script type="application/json" id="data">')[1].split("</script>")[0])
     channels = {c for inc in data["incidents"] for c in (inc.get("channels") or {})}
     assert channels <= {"1", "2"}, channels
+
+
+def test_a_segment_that_arrives_as_a_float_matches_totals_written_as_integers():
+    """A numeric `channel` with a blank in the column is read as a float, so the facts say 1.0.
+
+    The control totals never see that: DuckDB reads the same column as BIGINT (an empty field is
+    NULL), so they say 1. A whole number has to read the same on both sides; a fraction keeps it.
+    """
+    facts = pd.DataFrame({"txn_id": ["a", "b"], "customer_id": ["c1", "c2"],
+                          "txn_date": ["2026-12-18", "2026-12-18"], "channel": [1.0, 2.5],
+                          "category": ["a", "a"], "amount": [10.0, 5.0]})
+    man = pd.DataFrame({"txn_date": [date(2026, 12, 18), date(2026, 12, 18)],
+                        "channel": ["1", "2.5"], "n": [1, 1], "amount": [10.0, 5.0]})
+    mp = Mapping()
+    assert mp.to_internal(facts)["channel"].tolist() == ["1", "2.5"]
+    assert mp.totals_to_internal(man)["channel"].tolist() == ["1", "2.5"]
+
+
+def test_a_totals_file_that_says_1_0_matches_integer_facts():
+    """The mirror case: totals written from a float column say 1.0 where the facts say 1."""
+    facts = pd.DataFrame({"txn_id": ["a"], "customer_id": ["c1"], "txn_date": ["2026-12-18"],
+                          "channel": [1], "category": ["a"], "amount": [10.0]})
+    man = pd.DataFrame({"txn_date": [date(2026, 12, 18)], "channel": ["1.0"], "n": [1], "amount": [10.0]})
+    mp = Mapping()
+    assert mp.to_internal(facts)["channel"].tolist() == ["1"]
+    assert mp.totals_to_internal(man)["channel"].tolist() == ["1"]
+
+
+def test_a_fractional_segment_keeps_its_fraction():
+    facts = pd.DataFrame({"txn_id": ["a"], "customer_id": ["c1"], "txn_date": ["2026-12-18"],
+                          "channel": [1.5], "category": ["a"], "amount": [10.0]})
+    assert Mapping().to_internal(facts)["channel"].tolist() == ["1.5"]
+
+
+def test_cli_patrol_reports_no_gap_when_a_numeric_segment_column_has_a_blank(tmp_path):
+    """The reproduction from the issue: totals built from the same rows, then a patrol that agrees."""
+    rows = ["txn_id,customer_id,txn_date,channel,amount"]
+    for day in ("2026-12-15", "2026-12-16", "2026-12-17"):
+        rows += [f"t1-{day},c1,{day},1,10.00", f"t2-{day},c2,{day},1,20.00", f"t3-{day},c2,{day},2,5.00"]
+    rows += ["t1-2026-12-18,c1,2026-12-18,1,10.00", "t2-2026-12-18,c2,2026-12-18,1,20.00",
+             "t3-2026-12-18,c2,2026-12-18,2,5.00", "t4-2026-12-18,c1,2026-12-18,,7.00"]
+    facts = tmp_path / "facts.csv"
+    facts.write_text("\n".join(rows) + "\n")
+    refs = tmp_path / "refs.csv"
+    refs.write_text("customer_id,name\nc1,Ann\nc2,Bob\n")
+
+    db = str(tmp_path / "w.duckdb")
+    con = duckdb.connect(db)
+    con.execute(f"create table facts as select * from read_csv_auto('{facts}')")
+    con.close()
+    totals = tmp_path / "totals.csv"
+    assert main(["totals", "--db", db, "--table", "facts", "--out", str(totals)]) == 0
+
+    out = tmp_path / "report"
+    assert main(["patrol", "--facts-file", str(facts), "--ref-file", str(refs),
+                 "--manifest-file", str(totals), "--out", str(out)]) == 0
+    assert (out / "incidents.csv").read_text().strip().splitlines() == [
+        "partition,problems,decision,action,tier,residual"]

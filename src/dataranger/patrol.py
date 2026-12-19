@@ -10,6 +10,7 @@ Outputs, all next to each other in an output folder:
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -33,6 +34,29 @@ DEFAULT_LAMBDA = 0.0135
 INTERNAL = ("txn_id", "customer_id", "txn_date", "channel", "category", "amount")
 
 
+_WHOLE_NUMBER_TEXT = re.compile(r"(-?\d+)\.0\Z")
+
+
+def _segment_label(v):
+    """One segment label as text, with a whole number written without a decimal point.
+
+    A numeric segment column with a blank in it is read as a float, so the facts say ``1.0`` where
+    the control totals say ``1``: DuckDB reads that column as an integer, since an empty field is
+    NULL rather than a float. Read the other way round, a totals file written from a float column
+    says ``1.0`` where the facts say ``1``, so the rule has to hold in both directions. A fraction
+    keeps its fraction (``1.5`` stays ``1.5``), and a label that is not a whole number in text is
+    left alone, so a code such as ``0012`` keeps its leading zeros.
+    """
+    if pd.isna(v):
+        return v
+    if isinstance(v, str):
+        whole = _WHOLE_NUMBER_TEXT.fullmatch(v)
+        return whole.group(1) if whole else v
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
 def _segment_text(values: pd.Series) -> pd.Series:
     """Segment labels as text, on the facts and on the control totals alike.
 
@@ -41,7 +65,7 @@ def _segment_text(values: pd.Series) -> pd.Series:
     sorting a set that held both ``'1'`` and ``1``. A missing segment stays missing, since rows with
     no segment count toward the whole day only.
     """
-    return values.map(lambda v: v if pd.isna(v) else str(v))
+    return values.map(_segment_label)
 
 
 @dataclass
