@@ -10,7 +10,7 @@ A term in *italics* with a link inside an entry has its own entry on this page.
 
 Choosing how close a fix has to come to the source before DataRanger may apply it without a person, using decisions your team has already reviewed. You run `dataranger calibrate` with past `audit.jsonl` files and a `reviewed.csv` that marks each chosen fix right or wrong, and the highest share of wrong fixes you will accept (`--alpha`, 1% by default). It prints the threshold to use, or says there are not enough reviews yet. Until you calibrate, DataRanger uses a threshold calibrated on its own benchmark.
 
-For example, after reviewing the demo report, you list each incident's date in `reviewed.csv` with `right` or `wrong`. About 300 reviewed incidents are enough to certify a 1% limit, and about 60 for 5%.
+For example, after reviewing the demo report, you list each incident's date in `reviewed.csv` with `right` or `wrong`. You need at least about 300 reviewed incidents to certify a 1% limit, and about 60 for 5%, and those minimums hold only if every reviewed fix was right. With some wrong ones you need more: in the benchmark, a 5% limit took about 130.
 
 See [Getting started](getting-started.md#try-it), [Benchmarks](benchmarks.md).
 
