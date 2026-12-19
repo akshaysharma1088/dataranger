@@ -1,5 +1,7 @@
 # Frequently asked questions
 
+New to words like control totals, partition or escalate? The [glossary](glossary.md) explains each one with an example from the demo.
+
 **Do I need an LLM or API key?** No. Normal patrols use deterministic rules and templates. Language models are optional benchmark proposers.
 
 **Does a patrol overwrite my warehouse?** Default patrols produce proposed fixed versions and audit reports rather than overwriting source tables. See [security](privacy.md).

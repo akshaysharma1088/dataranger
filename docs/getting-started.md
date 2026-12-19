@@ -49,6 +49,8 @@ Use one source at a time. With files, `--table` is optional and only sets the re
 
 Add `--open` to either `patrol` command to open the dashboard in your browser once the report is ready. If the browser can't open, DataRanger prints the file path to stderr. The patrol's exit code and `--json` or `--quiet` output stay the same.
 
+If a term here is new to you, the [glossary](glossary.md) explains it with an example from the demo.
+
 The control-totals table has one row per date and segment, plus a row with segment `*` for the whole day, with columns `n` (rows) and `amount` (sum). DataRanger never modifies your tables: fixed partitions go to `fixed_version.csv`, every decision and its evidence to `audit.jsonl`, a one-row-per-incident summary for spreadsheets to `incidents.csv`, and the morning report to `dashboard.html`.
 
 If you don't keep a control-totals table yet, build it from the raw or landing table the facts are loaded from, with the same column flags:
