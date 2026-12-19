@@ -1,4 +1,4 @@
-"""Post a patrol summary to a Slack, Microsoft Teams, Discord or Google Chat incoming webhook, or page PagerDuty."""
+"""Post a patrol summary to an incoming chat webhook, or page PagerDuty."""
 from __future__ import annotations
 
 import json
@@ -18,6 +18,9 @@ TEAMS_WORKFLOW_HOSTS = (".logic.azure.com", ".powerplatform.com")
 DISCORD_HOSTS = ("discord.com", "discordapp.com")
 DISCORD_LIMIT = 2000
 
+# Rocket.Chat's default Maximum Allowed Characters Per Message is configurable by the workspace.
+ROCKET_CHAT_LIMIT = 5000
+
 # Google Chat incoming webhooks want {"text": ...}, support *bold* (not Markdown tables),
 # and enforce a 4,096-character limit per message.
 GOOGLE_CHAT_HOSTS = ("chat.googleapis.com",)
@@ -34,18 +37,24 @@ PAGERDUTY_DEDUP_KEY_LIMIT = 255
 _TABLE_SEP_RE = re.compile(r"^\|(?:\s*:?-+:?\s*\|)+$")
 
 
-def _discord_content(text: str) -> str:
-    """``text`` cut at a line break to fit Discord's limit, ending with a line that counts what was left out."""
-    if len(text) <= DISCORD_LIMIT:
+def _rocket_chat_length(text: str) -> int:
+    # Rocket.Chat checks JavaScript string.length, which counts UTF-16 code units.
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _cut_markdown(text: str, limit: int, service: str, length=len) -> str:
+    """Keep whole lines and count omitted partitions, including those already left out by the summary."""
+    if length(text) <= limit:
         return text
     lines = text.splitlines()
     kept: list[str] = []
     size = 0
     for line in lines:
-        if size + len(line) + 1 > DISCORD_LIMIT - 80:  # room for the closing line
+        line_size = length(line) + 1
+        if size + line_size > limit - 80:  # room for the closing line
             break
         kept.append(line)
-        size += len(line) + 1
+        size += line_size
     left_out = 0
     for line in lines[len(kept):]:
         more = re.search(r"\|\s*\.\.\.\s*\|\s*(\d+) more", line)
@@ -53,7 +62,7 @@ def _discord_content(text: str) -> str:
             left_out += int(more.group(1))
         elif line.startswith("| ") and not line.startswith("| Partition"):
             left_out += 1
-    note = f"... {left_out} more partitions left out, see the report." if left_out else "... cut to fit Discord's limit."
+    note = f"... {left_out} more partitions left out, see the report." if left_out else f"... cut to fit {service}'s limit."
     return "\n".join(kept) + "\n" + note
 
 
@@ -174,24 +183,29 @@ def _is_pagerduty(url: str) -> bool:
 
 
 def payload(url: str, text: str) -> dict:
-    """The JSON body for ``url``: ``{"text": text}`` for Slack and classic Teams webhooks,
+    """The JSON body for ``url``: ``{"text": text}`` for Slack, classic Teams, Mattermost
+    and Rocket.Chat (cut to 5,000 characters for Rocket.Chat),
     ``{"content": text}`` for Discord (cut to its 2,000 character limit), ``{"text": ...}``
     with plain-line formatting for Google Chat (``chat.googleapis.com``, cut to 4,096 characters),
     an Adaptive Card message holding the same text for a Teams Workflows webhook, and an Events API v2
     event for PagerDuty (``events.pagerduty.com``), with the routing key from ``DATARANGER_PAGERDUTY_ROUTING_KEY``:
     a trigger when an incident needs a person, and a resolve of the table's alert when nothing does. Raises
     ValueError for a PagerDuty URL when that key is not set."""
-    host = (urlsplit(url).hostname or "").lower()
+    parsed = urlsplit(url)
+    host = (parsed.hostname or "").lower()
     if host in PAGERDUTY_HOSTS:
         routing_key = os.environ.get(PAGERDUTY_KEY_ENV, "").strip()
         if not routing_key:
             raise ValueError(f"{PAGERDUTY_KEY_ENV} is not set")
         return _pagerduty_event(text, routing_key)
     if host in DISCORD_HOSTS or host.endswith(tuple("." + h for h in DISCORD_HOSTS)):
-        return {"content": _discord_content(text)}
+        return {"content": _cut_markdown(text, DISCORD_LIMIT, "Discord")}
     if host in GOOGLE_CHAT_HOSTS or host.endswith(tuple("." + h for h in GOOGLE_CHAT_HOSTS)):
         return {"text": _google_chat_text(text)}
     if not host.endswith(TEAMS_WORKFLOW_HOSTS):
+        # Both can be self-hosted. Mattermost uses /hooks/<key> and splits long posts itself.
+        if re.search(r"/hooks/[^/]+/[^/]+/?$", parsed.path):
+            text = _cut_markdown(text, ROCKET_CHAT_LIMIT, "Rocket.Chat", _rocket_chat_length)
         return {"text": text}
     card = {"$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard",
             "version": "1.4", "body": [{"type": "TextBlock", "text": text, "wrap": True}]}

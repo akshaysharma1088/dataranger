@@ -60,13 +60,21 @@ Use the [daily patrol asset example](https://github.com/akshaysharma1088/dataran
 
 Pass `--notify-webhook URL` (or set `DATARANGER_WEBHOOK`) to post the patrol summary to chat whenever an incident needs a person. Add `--notify-always` to also post when nothing needs a person.
 
-Supported incoming webhooks (detected automatically from the URL host):
+Supported incoming webhooks:
 
 - **Slack** and classic **Microsoft Teams** connectors (`{"text": ...}`)
+- **Mattermost** and **Rocket.Chat** (`{"text": ...}`, see setup below)
 - **Microsoft Teams Workflows** (`.logic.azure.com`, `.powerplatform.com`; sent as an Adaptive Card)
 - **Discord** (`discord.com`, `discordapp.com`; sent as `{"content": ...}`, cut at 2,000 characters)
 - **Google Chat** (`chat.googleapis.com`; sent as `{"text": ...}` with plain-line formatting instead of Markdown tables, cut at 4,096 characters)
 - **PagerDuty** (`events.pagerduty.com`, `events.eu.pagerduty.com`; sent as an Events API v2 trigger or resolve event, see below)
+
+### Mattermost and Rocket.Chat
+
+- **Mattermost:** In the product menu, go to **Integrations > Incoming Webhooks**, add a webhook, name it and choose the channel. Select **Add** and copy the URL (`/hooks/<key>`). [Mattermost splits long messages](https://docs.mattermost.com/developers/integrate/webhooks/incoming) into consecutive posts (16,383 characters per post since server 5.0), so DataRanger sends the whole summary.
+- **Rocket.Chat:** Go to [Manage > Workspace > Integrations > New > Incoming](https://docs.rocket.chat/docs/integrations). Enable the integration, set **Post to Channel** and **Post as** (a channel member with permission to impersonate other users), then save and copy the **Webhook URL** (`/hooks/<id>/<token>`). DataRanger cuts at a line break and notes what was left out to fit the default of 5,000 characters (some emoji count as two). If your workspace sets a lower [message limit](https://docs.rocket.chat/docs/message), it may still reject the summary.
+
+Store the URL as `DATARANGER_WEBHOOK` in your scheduler's secrets. Neither service needs a particular hostname. Both get the same `{"text": ...}` body as Slack. On hosts without a special payload format, the Rocket.Chat limit applies to any path ending in `/hooks/<id>/<token>`, including behind a site prefix.
 
 ### PagerDuty
 

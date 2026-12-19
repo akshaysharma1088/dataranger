@@ -9,6 +9,7 @@ import pytest
 from dataranger.bench import generate, inject
 from dataranger.cli import main
 from dataranger.notify import payload, post
+from dataranger.summary import markdown
 
 
 @pytest.fixture
@@ -168,6 +169,49 @@ def test_discord_summary_over_the_limit_is_cut_at_a_line_break_with_a_count():
     assert last == f"... {len(rows) - kept} more partitions left out, see the report."
 
 
+@pytest.mark.parametrize("url", [
+    pytest.param("https://chat.example.org/hooks/abc", id="mattermost"),
+    pytest.param("https://team.example.org/hooks/abc/token", id="rocketchat"),
+])
+def test_self_hosted_webhooks_post_the_summary_as_text(url, sent_requests):
+    text = "## DataRanger patrol: `café`\n\n**3 need a person**.\n"
+    assert post(url, text) is None
+    assert sent_requests == [{"url": url, "type": "application/json", "body": {"text": text}}]
+
+
+def test_long_runbook_summary_is_cut_only_for_the_rocket_chat_path():
+    # Even with the default 20-row cap, long runbook headings can fill several posts.
+    hit = {"file": "sales.md", "heading": "check the source " * 50, "page": None}
+    incidents = [{"decision": "escalate", "partition": f"2026-01-{day:02d}", "runbooks": [hit]}
+                 for day in range(1, 26)]
+    text = markdown(SimpleNamespace(incidents=incidents, days=range(25), rows=6000), "sales")
+    assert len(text) > 16383
+    assert payload("https://chat.example.org/hooks/abc", text) == {"text": text}  # Mattermost splits it
+    assert payload("https://chat.example.org/other/abc/token", text) == {"text": text}
+    shortened = payload("https://chat.example.org/hooks/abc/token", text)["text"]
+    assert len(shortened) <= 5000
+    body, note = shortened.rsplit("\n", 1)
+    assert text.startswith(body + "\n")
+    kept = body.count("| 2026-")
+    assert 0 < kept < 20
+    assert note == f"... {25 - kept} more partitions left out, see the report."
+
+
+def test_rocket_chat_limit_with_a_site_prefix_and_query():
+    url = "https://chat.example.org/team/hooks/abc/token/?key=x"
+    text = "x" * 5000
+    assert payload(url, text) == {"text": text}
+    assert payload(url, text + "x")["text"].endswith("... cut to fit Rocket.Chat's limit.")
+
+
+def test_rocket_chat_counts_emoji_in_both_the_summary_and_the_lines_it_keeps():
+    url = "https://team.example.org/hooks/abc/token"
+    line = "🚀" * 1250
+    assert payload(url, line * 2) == {"text": line * 2}
+    text = f"Patrol\n{line}\n{line}"
+    assert payload(url, text) == {"text": f"Patrol\n{line}\n... cut to fit Rocket.Chat's limit."}
+
+
 def test_slack_payload_is_not_shortened():
     text = "x\n" * 3000
     assert payload("https://hooks.slack.com/services/T/B/x", text) == {"text": text}
@@ -215,8 +259,8 @@ ROUTING_KEY = "R0UT1NGKEY0123456789abcdefABCDEF"
 
 
 @pytest.fixture
-def pagerduty(monkeypatch):
-    """Stands in for PagerDuty's Events API: records each request ``post`` would send to it."""
+def sent_requests(monkeypatch):
+    """Record the JSON requests without contacting the webhook server."""
     sent = []
 
     class Response:
@@ -235,8 +279,13 @@ def pagerduty(monkeypatch):
         return Response()
 
     monkeypatch.setattr("dataranger.notify.urllib.request.urlopen", urlopen)
-    monkeypatch.setenv("DATARANGER_PAGERDUTY_ROUTING_KEY", ROUTING_KEY)
     return sent
+
+
+@pytest.fixture
+def pagerduty(monkeypatch, sent_requests):
+    monkeypatch.setenv("DATARANGER_PAGERDUTY_ROUTING_KEY", ROUTING_KEY)
+    return sent_requests
 
 
 def test_pagerduty_gets_a_trigger_event_with_the_routing_key(pagerduty, patrol_args, capsys):
