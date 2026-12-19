@@ -8,6 +8,7 @@ upstream flat files, from the delivery's own trailer record or a sidecar control
 stronger evidence because the sender wrote it (issue #86).
 """
 import glob as _glob
+import math
 import re
 from dataclasses import dataclass
 from datetime import date as _date
@@ -181,18 +182,48 @@ def read_totals_file(path: str) -> pd.DataFrame:
     return df
 
 
+def _amounts_agree(trailer_amount, computed_amount) -> bool:
+    """True when two amounts are the same total, allowing for float noise.
+
+    Money summed as doubles drifts in the last bits: the rows ``0.10`` and ``0.20`` add up to
+    ``0.30000000000000004``, which is not equal to the ``0.30`` a trailer states, so a plain ``!=``
+    reported a disagreement on a delivery that was exactly right. The tolerance is float noise for a
+    total of any size and stays far below a cent, so a real difference is still reported.
+    """
+    if pd.isna(trailer_amount) or pd.isna(computed_amount):
+        return False
+    return math.isclose(float(trailer_amount), float(computed_amount), rel_tol=1e-12, abs_tol=1e-6)
+
+
 def compare_trailer_to_computed(trailer: pd.DataFrame, computed: pd.DataFrame) -> pd.DataFrame:
     """Rows where the trailer's totals and the totals computed from the raw table disagree.
 
     A disagreement here is an incident in its own right (issue #86): the sender's own trailer and
     DataRanger's own count of the landed rows don't match, independently of anything patrol checks
     against the warehouse. Returns an empty frame when every matched (date, segment) agrees.
+
+    The two sides need not be at the same granularity. A trailer row for the whole day (``'*'``)
+    already accounts for every segment of that day, and the computed whole-day row is the sum of the
+    computed segment rows, so a computed row that only exists because it was summed the other way is
+    covered rather than a disagreement. ``totals --facts-file`` writes both kinds, so without this
+    every delivery whose trailer was right still failed. A date the trailer never mentions, or a
+    segment it claims that the computed totals have nothing for, is still reported.
     """
     merged = trailer.merge(computed, on=["txn_date", "channel"], how="outer", suffixes=("_trailer", "_computed"),
                            indicator=True)
-    mismatched = merged[merged["_merge"] != "both"]
+    channel = merged["channel"].astype(str)
+    whole_day = set(trailer.loc[trailer["channel"].astype(str) == TOTAL, "txn_date"])
+    by_segment = set(trailer.loc[trailer["channel"].astype(str) != TOTAL, "txn_date"])
+    only_computed = merged["_merge"] == "right_only"
+    covered = (
+        (only_computed & (channel != TOTAL) & merged["txn_date"].isin(whole_day))
+        | (only_computed & (channel == TOTAL) & merged["txn_date"].isin(by_segment))
+    )
+    mismatched = merged[(merged["_merge"] != "both") & ~covered]
     both = merged[merged["_merge"] == "both"]
-    disagree = both[(both["n_trailer"] != both["n_computed"]) | (both["amount_trailer"] != both["amount_computed"])]
+    disagree = both[[n_t != n_c or not _amounts_agree(a_t, a_c)
+                     for n_t, n_c, a_t, a_c in zip(both["n_trailer"], both["n_computed"],
+                                                   both["amount_trailer"], both["amount_computed"])]]
     out = pd.concat([mismatched, disagree], ignore_index=True).drop(columns=["_merge"])
     return out.sort_values(["txn_date", "channel"], ignore_index=True)
 

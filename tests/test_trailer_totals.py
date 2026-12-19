@@ -298,3 +298,71 @@ def test_examples_trailers_three_day_glob(tmp_path):
         {"txn_date": "2026-11-02", "channel": "*", "n": 3, "amount": 25.25},
         {"txn_date": "2026-11-03", "channel": "*", "n": 1, "amount": 40.0},
     ]
+
+
+def test_compare_ignores_computed_segment_rows_when_the_trailer_counts_the_whole_day():
+    """A whole-day trailer row already covers every segment of that day.
+
+    `totals --facts-file` writes a whole-day row and one row per segment, so comparing a delivery's
+    whole-day trailer against it flagged every segment row as a disagreement, even when the trailer
+    was exactly right.
+    """
+    day = date(2026, 12, 18)
+    trailer = pd.DataFrame([{"txn_date": day, "channel": "*", "n": 2, "amount": 0.30}])
+    computed = pd.DataFrame([
+        {"txn_date": day, "channel": "*", "n": 2, "amount": 0.30},
+        {"txn_date": day, "channel": "web", "n": 2, "amount": 0.30},
+    ])
+    assert compare_trailer_to_computed(trailer, computed).empty
+
+
+def test_compare_ignores_the_computed_whole_day_row_when_the_trailer_counts_segments():
+    day = date(2026, 12, 18)
+    trailer = pd.DataFrame([{"txn_date": day, "channel": "web", "n": 2, "amount": 0.30}])
+    computed = pd.DataFrame([
+        {"txn_date": day, "channel": "*", "n": 2, "amount": 0.30},
+        {"txn_date": day, "channel": "web", "n": 2, "amount": 0.30},
+    ])
+    assert compare_trailer_to_computed(trailer, computed).empty
+
+
+def test_compare_still_flags_a_computed_day_the_trailer_never_mentions():
+    trailer = pd.DataFrame([{"txn_date": date(2026, 12, 18), "channel": "*", "n": 2, "amount": 0.30}])
+    computed = pd.DataFrame([
+        {"txn_date": date(2026, 12, 18), "channel": "*", "n": 2, "amount": 0.30},
+        {"txn_date": date(2026, 12, 19), "channel": "*", "n": 1, "amount": 0.10},
+    ])
+    out = compare_trailer_to_computed(trailer, computed)
+    assert len(out) == 1 and out.iloc[0]["txn_date"] == date(2026, 12, 19)
+
+
+def test_compare_treats_float_noise_in_an_amount_as_agreement():
+    """Two cents' worth of rows summed as doubles do not add up to the trailer's own total."""
+    day = date(2026, 12, 18)
+    trailer = pd.DataFrame([{"txn_date": day, "channel": "*", "n": 2, "amount": 0.30}])
+    computed = pd.DataFrame([{"txn_date": day, "channel": "*", "n": 2, "amount": 0.10 + 0.20}])
+    assert 0.10 + 0.20 != 0.30
+    assert compare_trailer_to_computed(trailer, computed).empty
+
+
+def test_compare_still_flags_an_amount_a_cent_apart():
+    day = date(2026, 12, 18)
+    trailer = pd.DataFrame([{"txn_date": day, "channel": "*", "n": 2, "amount": 0.30}])
+    computed = pd.DataFrame([{"txn_date": day, "channel": "*", "n": 2, "amount": 0.31}])
+    out = compare_trailer_to_computed(trailer, computed)
+    assert len(out) == 1 and out.iloc[0]["amount_computed"] == 0.31
+
+
+def test_cli_totals_compare_to_totals_built_from_a_facts_file(tmp_path):
+    """The documented flow: totals built from the landed rows, checked against the delivery's trailer."""
+    facts = tmp_path / "landed.csv"
+    facts.write_text("id,txn_date,channel,amount\n1,2026-12-18,web,0.10\n2,2026-12-18,web,0.20\n")
+    computed = tmp_path / "computed.csv"
+    assert main(["totals", "--facts-file", str(facts), "--out", str(computed)]) == 0
+
+    delivery = tmp_path / "delivery_20261218.csv"
+    delivery.write_text("1,2026-12-18,web,0.10\n2,2026-12-18,web,0.20\n2,0.30\n")
+    out = tmp_path / "t.csv"
+    assert main(["totals", "--from-trailer", str(delivery), "--trailer-date", "2026-12-18",
+                 "--compare-to", str(computed), "--out", str(out)]) == 0
+    assert out.exists()
