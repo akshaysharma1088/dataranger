@@ -51,6 +51,7 @@ nav:
   - Integrations:
       - Snowflake: snowflake.md
       - Postgres: postgres.md
+      - MySQL and MariaDB: mysql.md
       - dbt: dbt.md
       - Airflow and GitHub Actions: automation.md
       - Existing monitoring tools: existing-monitoring.md

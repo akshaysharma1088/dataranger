@@ -126,14 +126,18 @@ def build_parser() -> argparse.ArgumentParser:
     dm.add_argument("--open", action="store_true", help="open the generated dashboard in your browser")
     dm.add_argument("--runbooks", metavar="FOLDER", default=None,
                     help="a folder of fix procedures to show next to the incidents (try examples/runbooks)")
-    pt = sub.add_parser("patrol", help="patrol your own tables: DuckDB, CSV/Parquet files, Snowflake, Postgres or dbt models")
-    src = pt.add_argument_group("DuckDB, Snowflake or Postgres source")
+    pt = sub.add_parser("patrol", help="patrol your own tables: DuckDB, CSV/Parquet files, Snowflake, Postgres, "
+                                       "MySQL, MariaDB or dbt models")
+    src = pt.add_argument_group("DuckDB, Snowflake, Postgres or MySQL source")
     src.add_argument("--db", help="DuckDB database file")
     src.add_argument("--snowflake", nargs="?", const="", metavar="CONNECTION",
                      help="read from Snowflake; optionally name a connection from ~/.snowflake/connections.toml, "
                           "otherwise SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER and friends are used")
     src.add_argument("--postgres", nargs="?", const="", metavar="ENV_VAR",
                      help="read from Postgres; the DSN comes from DATARANGER_POSTGRES_URL, or from the "
+                          "environment variable named here, and is never a flag value")
+    src.add_argument("--mysql", nargs="?", const="", metavar="ENV_VAR",
+                     help="read from MySQL or MariaDB; the URL comes from DATARANGER_MYSQL_URL, or from the "
                           "environment variable named here, and is never a flag value")
     src.add_argument("--table", help="facts table (default report title when files are used)")
     src.add_argument("--ref-table", help="reference (customers) table")
@@ -406,12 +410,14 @@ def main(argv=None):
         file_given = [args.facts_file, args.ref_file, args.manifest_file]
         chosen = [name for name, on in (("--db", bool(args.db)), ("--snowflake", args.snowflake is not None),
                                         ("--postgres", args.postgres is not None),
+                                        ("--mysql", args.mysql is not None),
                                         ("--dbt-model", bool(args.dbt_model)),
                                         ("--facts-file/--ref-file/--manifest-file", any(file_given))) if on]
         if len(chosen) > 1:
             parser.error(f"patrol: use one source, not both: {' and '.join(chosen)}")
         if not chosen:
-            parser.error("patrol: give --db, --snowflake or --postgres with --table/--ref-table/--manifest-table, "
+            parser.error("patrol: give --db, --snowflake, --postgres or --mysql with "
+                         "--table/--ref-table/--manifest-table, "
                          "or --facts-file/--ref-file/--manifest-file, or --dbt-model")
         given = {"key": args.key, "reference": args.reference, "date": args.date, "segment": args.segment,
                  "category": args.category, "amount": args.amount, "ref_key": args.ref_key}
@@ -438,8 +444,9 @@ def main(argv=None):
                                                                        ref_model=args.dbt_ref_model))
                     except ValueError:
                         meta_report = None
-            elif args.snowflake is not None or args.db or args.postgres is not None:
-                source = "--db" if args.db else "--postgres" if args.postgres is not None else "--snowflake"
+            elif args.snowflake is not None or args.db or args.postgres is not None or args.mysql is not None:
+                source = ("--db" if args.db else "--postgres" if args.postgres is not None
+                          else "--mysql" if args.mysql is not None else "--snowflake")
                 missing = [n for n, v in zip(("--table", "--ref-table", "--manifest-table"), table_given) if not v]
                 if missing:
                     parser.error(f"patrol: missing {', '.join(missing)} for the {source} source")
@@ -452,12 +459,16 @@ def main(argv=None):
                     from .connectors.postgres import from_postgres
                     facts, refs, man = from_postgres(args.table, args.ref_table, args.manifest_table, mp,
                                                      days=args.days, dsn_env=args.postgres or None)
+                elif args.mysql is not None:
+                    from .connectors.mysql import from_mysql
+                    facts, refs, man = from_mysql(args.table, args.ref_table, args.manifest_table, mp,
+                                                  days=args.days, url_env=args.mysql or None)
                 else:
                     from .connectors.snowflake import from_snowflake
                     facts, refs, man = from_snowflake(args.table, args.ref_table, args.manifest_table, mp,
                                                       days=args.days, connection=args.snowflake or None)
-                # no metadata reader for Postgres: the check is skipped, and the docs say so
-                if not args.skip_metadata_check and args.postgres is None:
+                # no metadata reader for Postgres or MySQL: the check is skipped, and the docs say so
+                if not args.skip_metadata_check and args.postgres is None and args.mysql is None:
                     from . import metadata as metamod
                     try:
                         tables = [t for t in (args.table, args.ref_table) if t]
