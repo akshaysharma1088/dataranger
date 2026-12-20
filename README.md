@@ -354,7 +354,7 @@ To run it on a schedule, see the [GitHub Actions example](examples/scheduled/REA
 <details>
 <summary><b>Snowflake</b> &nbsp;·&nbsp; read-only, three SELECT statements</summary>
 
-<img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/readme/code/c12.svg?v=4" alt="Terminal, bash: pip install 'dataranger[snowflake]'">
+<img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/readme/code/c12.svg?v=5" alt="Terminal, bash: pip install 'dataranger[snowflake]'">
 
 <details><summary>Copy as text</summary>
 
@@ -381,7 +381,7 @@ Column names are matched without regard to case, so `--key payment_id` finds `PA
 <details>
 <summary><b>Postgres</b> &nbsp;·&nbsp; read-only, same patrol</summary>
 
-<img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/readme/code/c13.svg?v=4" alt="Terminal, bash: pip install 'dataranger[postgres]'">
+<img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/readme/code/c13.svg?v=5" alt="Terminal, bash: pip install 'dataranger[postgres]'">
 
 <details><summary>Copy as text</summary>
 
@@ -446,7 +446,7 @@ models:
 
 </details>
 
-<img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/readme/code/c15.svg?v=4" alt="Terminal, bash: pip install 'dataranger[dbt]'        # add the snowflake, postgres or ">
+<img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/readme/code/c15.svg?v=5" alt="Terminal, bash: pip install 'dataranger[dbt]'        # add the snowflake, postgres or ">
 
 <details><summary>Copy as text</summary>
 
