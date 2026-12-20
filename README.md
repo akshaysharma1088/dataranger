@@ -427,6 +427,23 @@ The session runs `SET SESSION TRANSACTION READ ONLY` before the first query, so 
 </details>
 
 <details>
+<summary><b>SQLite</b> &nbsp;·&nbsp; read-only, same patrol</summary>
+
+<details><summary>Copy as text</summary>
+
+```bash
+dataranger patrol --sqlite shop.db --table transactions --ref-table customers \
+    --manifest-table control_totals --key txn_id --reference customer_id \
+    --date txn_date --segment channel --amount amount --days 45
+```
+
+</details>
+
+`sqlite3` ships with Python, so there is nothing to install. The file is opened read-only through a `file:...?mode=ro` URI, so a patrol cannot write to it and leaves it byte-identical, and a path with a space or a `#` works. `--days` is pushed into the facts and control-totals queries with SQLite's own cut-off literal. As on the Postgres and MySQL paths, the metadata check is skipped. See [docs/sqlite.md](docs/sqlite.md).
+
+</details>
+
+<details>
 <summary><b>dbt</b> &nbsp;·&nbsp; patrol the table behind a model</summary>
 
 Patrol the table behind a dbt model. DataRanger reads dbt's `target/manifest.json` to find the table and `profiles.yml` to connect (DuckDB, Snowflake and Postgres targets, and BigQuery as experimental), then queries the warehouse itself; it does not run dbt.

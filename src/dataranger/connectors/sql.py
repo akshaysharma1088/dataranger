@@ -64,12 +64,16 @@ def build_queries(table: str, ref_table: str, manifest_table: str, mapping, days
     dialect "mysql" (MySQL and MariaDB) writes every table and column name in `backticks` and the cutoff as a
     standard DATE '...' literal, which both servers compare with DATE and DATETIME columns. Here too the column is
     not wrapped in a function, so an index or a partition on it can still be used.
+
+    dialect "sqlite" writes the cutoff as a plain '...' string literal, which SQLite compares with its TEXT dates;
+    SQLite has no `::` cast and does not accept the DATE '...' literal form.
     """
     bigquery, mysql = dialect == "bigquery", dialect == "mysql"
+    sqlite = dialect == "sqlite"
     since = cutoff(days, today)
     literal = ""
     if since:
-        literal = (f"'{since.isoformat()}'" if bigquery else f"DATE '{since.isoformat()}'" if mysql
+        literal = (f"'{since.isoformat()}'" if bigquery or sqlite else f"DATE '{since.isoformat()}'" if mysql
                    else f"'{since.isoformat()}'::date")
     name = backticked if mysql else (lambda n: n)
     where = f" where {name(column(mapping.date, 'date column'))} >= {literal}" if since else ""
