@@ -385,3 +385,59 @@ assert(html.includes('<td>' + single + '<div'), 'single-step row is labelled');
 assert(html.includes('<td>' + both + ' <span class="badge'), 'two-step row names both steps and is chosen');
 assert(html.includes('Approve: ' + both.toLowerCase()), 'approve button names both steps');
 """ % (two_step, two_step), incidents=[incident])
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_same_result_points_to_first_displayed_fix_across_an_unrelated_row():
+    import pandas as pd
+
+    from dataranger.repair.verify import table_fingerprint
+
+    rows = pd.DataFrame({"txn_id": [1, 1], "customer_id": [7, 7], "channel": ["card", "card"],
+                         "category": ["travel", "travel"], "amount": [10, 10]})
+    first = table_fingerprint(rows.drop_duplicates("txn_id", keep="first"))
+    last = table_fingerprint(rows.drop_duplicates("txn_id", keep="last"))
+    incident = _sample_incidents()[1]
+    # Deliberately vary residuals to exercise display order rather than input order.
+    incident["candidates"] = [
+        {"fix": "dedupe(keep=last, key=txn_id)", "residual": 0.2, "table_fingerprint": last},
+        {"fix": "none()", "residual": 0.1, "table_fingerprint": table_fingerprint(rows)},
+        {"fix": "dedupe(key=txn_id) then dedupe_business()", "residual": 0, "table_fingerprint": first},
+    ]
+    incident["chosen"] = incident["candidates"][0]
+    _run_dashboard("""
+const rows = els.detail.innerHTML.split('</tr>').filter(row => row.includes('class="gap"'));
+assert(rows.length === 3, 'all attempts remain visible');
+assert(!rows[0].includes('Same result') && !rows[1].includes('Same result'), 'only repeats get a note');
+assert(rows[2].includes('Chosen'), 'the badge stays on the repeated result');
+assert(rows[2].includes('Same result as Remove duplicate keys, keep the first copy, then remove rows re-sent under new keys'),
+       'refer to the full name of the first displayed match');
+""", incidents=[incident])
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_same_result_skips_missing_fingerprints_and_compares_more_than_the_preview():
+    incident = _sample_incidents()[1]
+    incident["candidates"] = [
+        {"fix": "none()", "residual": 0},
+        {"fix": "dedupe_business()", "residual": 0},
+        {"fix": "dedupe(key=txn_id)", "residual": 0, "table_fingerprint": ""},
+        {"fix": "dedupe(keep=last, key=txn_id)", "residual": 0, "table_fingerprint": ""},
+        {"fix": "trim(to=2)", "residual": 0, "table_fingerprint": "a" * 64},
+        {"fix": "trim(to=3)", "residual": 0, "table_fingerprint": "a" * 63 + "b"},
+    ]
+    tied = _sample_incidents()[2]
+    a, b = incident["candidates"][-2:]
+    tied["candidates"] = [a, b, dict(a, fix="dedupe_business()"), dict(a, fix="none()")]
+    tied["chosen"] = {"ambiguous_tie": True, "tie_candidates": [a, b]}
+    _run_dashboard("""
+assert(!els.detail.innerHTML.includes('Same result'), 'no matching fingerprints');
+sel = 1;
+detail();
+const html = els.detail.innerHTML;
+assert(html.split('Same result as Trim back to 2 rows').length === 3, 'both repeats point to the first fix');
+assert(html.split('>Tied</span>').length === 5, 'all four tied badges remain');
+sel = 0;
+detail();
+assert(!els.detail.innerHTML.includes('Same result'), 'matches do not carry over between incidents');
+""", incidents=[incident, tied])

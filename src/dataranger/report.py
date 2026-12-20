@@ -93,7 +93,8 @@ h3{font-size:16px;margin:18px 0 8px;font-weight:600}
 .gap{position:relative;height:10px;background:var(--fog);border-radius:5px;min-width:120px}
 .gap i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--canopy)}.gap i.over{background:var(--blaze)}.gap i.inf{background:var(--ember);width:100%!important}
 .gap u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
-.gapnum{font-size:12.5px;color:var(--ridge);white-space:nowrap}
+.gapnum,.same-result{font-size:12.5px;color:var(--ridge)}
+.gapnum{white-space:nowrap}
 .actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
 .btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px 14px;border-radius:8px;font-weight:600}
 .btn.primary{background:var(--canopy);border-color:var(--canopy);color:#fff}.btn:disabled{opacity:.5;cursor:default}
@@ -227,11 +228,17 @@ function detail(){const r=inc.find(x=>x.i===sel);const el=document.getElementByI
  const maxR=Math.max(lam*4,...(r.candidates||[]).map(c=>isFinite(c.residual)?c.residual:0),0.001);
  const tie=r.chosen&&r.chosen.ambiguous_tie?r.chosen:null;
  const tieFps=tie?new Set((tie.tie_candidates||[]).map(x=>x.table_fingerprint)):null;
+ const firstNameByFingerprint=new Map();
  const cands=(r.candidates||[]).slice().sort((a,b)=>(isFinite(a.residual)?a.residual:9)-(isFinite(b.residual)?b.residual:9)).map(c=>{
+  const fp=c.table_fingerprint;
+  const name=esc(fixName(c.fix));
+  const first=firstNameByFingerprint.get(fp);
+  if(fp&&first===undefined)firstNameByFingerprint.set(fp,name);
+  const same=first===undefined?'':`<div class="same-result">Same result as ${first}</div>`;
   const chosen=r.chosen&&!tie&&c.fix===r.chosen.fix;const tied=tieFps&&tieFps.has(c.table_fingerprint);
   const inf=!isFinite(c.residual);const w=inf?100:Math.min(100,c.residual/maxR*100);
   const over=!inf&&c.residual>lam;const tier=c.tier==='auto'?'May run automatically':'Always asks a person';
-  return`<tr class="${chosen?'chosen':''}${tied?' tied':''}"><td>${fixName(c.fix)}${chosen?' <span class="badge '+r.k+'">Chosen</span>':''}${tied?' <span class="badge escalate">Tied</span>':''}<div class="gapnum">${tier}</div></td>
+  return`<tr class="${chosen?'chosen':''}${tied?' tied':''}"><td>${name}${chosen?' <span class="badge '+r.k+'">Chosen</span>':''}${tied?' <span class="badge escalate">Tied</span>':''}<div class="gapnum">${tier}</div>${same}</td>
    <td style="width:38%"><div class="gap" role="img" aria-label="Gap to source ${pct(c.residual)}"><i class="${inf?'inf':(over?'over':'')}" style="width:${w}%"></i><u style="left:${Math.min(100,lam/maxR*100)}%"></u></div></td>
    <td class="gapnum">${pct(c.residual)}</td></tr>`}).join('');
  const tieboxes=tie?`<h3>Competing fixes, side by side</h3><div class="tieboxes">${tie.tie_candidates.map(c=>
