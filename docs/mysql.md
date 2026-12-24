@@ -32,6 +32,15 @@ A missing table or column fails with the server's own message on one line, such 
 
 MySQL and MariaDB have no comment-based metadata reader here, so the metadata check that `--db` and `--snowflake` run is skipped on this path. dbt targets on MySQL or MariaDB are not supported yet; this source reads the tables directly.
 
+## Building control totals from MySQL or MariaDB
+
+```bash
+export DATARANGER_MYSQL_URL="mysql://ranger:password@localhost:3306/shop"
+dataranger totals --mysql --table raw_transactions --out control_totals.csv
+```
+
+Pass `--mysql ENV_VAR` to read a different environment variable. `totals --mysql` runs in a `READ ONLY` session, selects only the needed columns (matching names without regard to case), pushes `--days` into the `SELECT` as ``DATE '<cutoff>'``, scrubs URL passwords from errors, and writes the same control-total layout (`date`, `segment`, `n`, `amount`, with `*` whole-day rows) as `--facts-file`. It supports `--key`, `--extras` (`hash_total`, `min_max`), `--distinct`, and `--days`. Use `--out PATH`; `--out-table` is only for `--db` (DuckDB).
+
 ## Tests
 
 The tests stub the driver, so they run without a server. The tests that need a real one are skipped unless `DATARANGER_MYSQL_TEST_URL` or `DATARANGER_MARIADB_TEST_URL` points at a database the URL's user may write to; they create a few small tables there. Two local servers in Docker are enough:

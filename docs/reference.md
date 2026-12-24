@@ -67,3 +67,13 @@ dataranger totals --sqlite shop.db --table raw_transactions --out control_totals
 ```
 
 Supports `--date`, `--segment`, `--amount`, `--key`, `--extras`, `--distinct`, and `--days`. Use `--out PATH`; `--out-table` is only for `--db` (DuckDB). See [SQLite integration](sqlite.md).
+
+## Control totals from MySQL or MariaDB
+
+Build control totals directly from a MySQL or MariaDB table (read-only) using `DATARANGER_MYSQL_URL` or `--mysql ENV_VAR`:
+
+```bash
+dataranger totals --mysql --table raw_transactions --out control_totals.csv
+```
+
+Supports `--date`, `--segment`, `--amount`, `--key`, `--extras`, `--distinct`, and `--days`. Use `--out PATH`; `--out-table` is only for `--db` (DuckDB). See [MySQL and MariaDB integration](mysql.md).

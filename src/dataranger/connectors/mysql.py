@@ -7,8 +7,10 @@ program_name connection attribute, so the server refuses a write in the session,
 from __future__ import annotations
 
 import os
+from datetime import date as _date
 from urllib.parse import unquote, urlsplit
 
+import duckdb
 import pandas as pd
 
 from . import sql
@@ -166,3 +168,61 @@ def from_mysql(table: str, ref_table: str, manifest_table: str, mapping, days: i
     queries = sql.build_queries(table, ref_table, manifest_table, mapping, days, dialect="mysql")
     params = {"url": url or url_from_env(url_env)}
     return sql.normalize(*run_queries(queries, params, opener), mapping)
+
+
+def totals_from_mysql(table: str, date: str = "txn_date", segment: str = "channel",
+                      amount: str = "amount", key: str | None = None, min_max: bool = False,
+                      distinct: tuple[str, ...] | list[str] = (), days: int | None = None,
+                      today: _date | None = None, url: str | None = None,
+                      url_env: str | None = None, opener=None) -> pd.DataFrame:
+    """Compute control totals from a MySQL or MariaDB table read-only, matching the file source.
+
+    The URL comes from `url`, or from the environment variable `url_env` (default URL_ENV). Only the
+    requested columns are selected, `--days` is pushed into the SELECT as a `DATE '...'` literal, column
+    names match without regard to case, and driver errors have URL passwords scrubbed.
+    """
+    from ..totals import control_totals
+
+    rel = sql.backticked(sql.relation(table, "source table", backticks=True))
+    since = sql.cutoff(days, today)
+    wanted = [(date, "--date"), (segment, "--segment"), (amount, "--amount")] \
+        + ([(key, "--key")] if key else []) \
+        + [(name, "--distinct") for name in distinct]
+    params = {"url": url or url_from_env(url_env)}
+    try:
+        conn = (opener or connect)(params)
+    except SystemExit:
+        raise
+    except Exception as e:
+        raise ValueError(_scrub(f"could not connect to MySQL: {_first_line(e)}", params)) from None
+    try:
+        columns = _frame(conn, f"select * from {rel} limit 0").columns.tolist()
+        col_map = {str(c).lower(): str(c) for c in columns}
+        missing = [f"{name!r} ({flag})" for name, flag in wanted if name.lower() not in col_map]
+        if missing:
+            raise ValueError(
+                f"the source table has no column {', '.join(missing)}; columns are: {', '.join(map(str, columns))}"
+            )
+        selected = list(dict.fromkeys(sql.backticked(name) for name, _ in wanted))
+        where = f" where {sql.backticked(date)} >= DATE '{since.isoformat()}'" if since else ""
+        frame = _frame(conn, f"select {', '.join(selected)} from {rel}{where}")
+    except ValueError:
+        raise
+    except Exception as e:
+        raise ValueError(_scrub(f"MySQL query failed: {_first_line(e)}", params)) from None
+    finally:
+        conn.close()
+    wanted_by_lower = {name.lower(): name for name, _ in wanted}
+    rename = {
+        c: wanted_by_lower[str(c).lower()]
+        for c in frame.columns
+        if str(c).lower() in wanted_by_lower and c != wanted_by_lower[str(c).lower()]
+    }
+    if rename:
+        frame = frame.rename(columns=rename)
+    con = duckdb.connect()
+    try:
+        con.register("dataranger_facts", frame)
+        return control_totals(con, '"dataranger_facts"', date, segment, amount, key, min_max, distinct)
+    finally:
+        con.close()

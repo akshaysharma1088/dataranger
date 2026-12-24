@@ -414,3 +414,102 @@ def test_the_cli_patrols_a_real_server(url, monkeypatch, tmp_path):
     assert main(["patrol", "--mysql", "--table", "cli_facts", "--ref-table", "cli_customers",
                  "--manifest-table", "cli_totals", "--out", str(out), "--quiet"]) == 0
     assert (out / "dashboard.html").exists() and (out / "audit.jsonl").exists()
+
+
+def test_totals_from_mysql_matches_file_source_and_patrol_accepts_it(tmp_path, monkeypatch):
+    from dataranger.bench import generate, inject
+    from dataranger.cli import main
+
+    case = inject(generate(31, "small", n_days=40))
+    raw = case.source["transactions"]
+    raw_csv = tmp_path / "raw.csv"
+    facts_csv = tmp_path / "facts.csv"
+    refs_csv = tmp_path / "refs.csv"
+    raw.to_csv(raw_csv, index=False)
+    case.warehouse["transactions"].to_csv(facts_csv, index=False)
+    case.warehouse["customers"].to_csv(refs_csv, index=False)
+
+    monkeypatch.setenv(my.URL_ENV, "mysql://ranger:s3cr3t@db.internal:3306/shop")
+    opened = []
+
+    def fake_connect(params):
+        conn = FakeConnection([raw.head(0), raw])
+        opened.append((params, conn))
+        return conn
+
+    monkeypatch.setattr(my, "connect", fake_connect)
+    out_mysql = tmp_path / "totals_mysql.csv"
+    out_file = tmp_path / "totals_file.csv"
+    assert main(["totals", "--mysql", "--table", "raw_transactions", "--out", str(out_mysql)]) == 0
+    assert main(["totals", "--facts-file", str(raw_csv), "--out", str(out_file)]) == 0
+    assert len(opened) == 1 and opened[0][1].closed
+    assert all(q.startswith("select ") for q in opened[0][1].queries)
+    pd.testing.assert_frame_equal(pd.read_csv(out_mysql), pd.read_csv(out_file), check_dtype=False)
+
+    assert main(["patrol", "--facts-file", str(facts_csv), "--ref-file", str(refs_csv),
+                 "--manifest-file", str(out_mysql), "--skip-metadata-check",
+                 "--out", str(tmp_path / "rep")]) == 0
+    assert (tmp_path / "rep" / "dashboard.html").exists()
+
+
+def test_totals_from_mysql_supports_extras_days_case_insensitive_and_scrubs_secrets(tmp_path, monkeypatch):
+    from dataranger.cli import main
+
+    raw = pd.DataFrame({
+        "TXN_ID": ["T1", "T2"],
+        "CUSTOMER_ID": ["C1", "C2"],
+        "TXN_DATE": [date.today(), date.today()],
+        "CHANNEL": ["card", "wire"],
+        "AMOUNT": [12.5, 25.0],
+    })
+    raw_csv = tmp_path / "raw.csv"
+    raw.rename(columns=str.lower).to_csv(raw_csv, index=False)
+
+    monkeypatch.setenv("CUSTOM_MYSQL_URL", "mysql://ranger:p%40ssword@db.internal:3306/shop")
+    opened = []
+
+    def fake_connect(params):
+        conn = FakeConnection([raw.head(0), raw])
+        opened.append((params, conn))
+        return conn
+
+    monkeypatch.setattr(my, "connect", fake_connect)
+    out_mysql = tmp_path / "totals_mysql.csv"
+    out_file = tmp_path / "totals_file.csv"
+    common = ["--key", "txn_id", "--extras", "hash_total,min_max", "--distinct", "customer_id"]
+    assert main(["totals", "--mysql", "CUSTOM_MYSQL_URL", "--table", "shop.raw_transactions",
+                 "--days", "7", *common, "--out", str(out_mysql)]) == 0
+    assert main(["totals", "--facts-file", str(raw_csv), *common, "--out", str(out_file)]) == 0
+    since = sql.cutoff(7).isoformat()
+    assert opened[0][1].queries[1].endswith(f"from `shop`.`raw_transactions` where `txn_date` >= DATE '{since}'")
+    pd.testing.assert_frame_equal(pd.read_csv(out_mysql), pd.read_csv(out_file), check_dtype=False)
+
+    def broken(params):
+        raise ServerError(1045, "Access denied for p@ssword and p%40ssword")
+
+    monkeypatch.setattr(my, "connect", broken)
+    with pytest.raises(SystemExit) as exc:
+        main(["totals", "--mysql", "CUSTOM_MYSQL_URL", "--table", "raw_transactions", "--out", str(tmp_path / "x.csv")])
+    msg = str(exc.value)
+    assert "p@ssword" not in msg and "p%40ssword" not in msg and "***" in msg
+
+
+def test_totals_from_mysql_rejects_bad_arguments(tmp_path, monkeypatch):
+    from dataranger.cli import main
+
+    with pytest.raises(SystemExit) as exc:
+        main(["totals", "--mysql", "--out", str(tmp_path / "t.csv")])
+    assert exc.value.code == 2
+    with pytest.raises(SystemExit) as exc:
+        main(["totals", "--mysql", "--table", "raw_transactions", "--out-table", "out_totals"])
+    assert exc.value.code == 2
+    monkeypatch.delenv(my.URL_ENV, raising=False)
+    with pytest.raises(SystemExit) as exc:
+        main(["totals", "--mysql", "--table", "raw_transactions", "--out", str(tmp_path / "t.csv")])
+    assert my.URL_ENV in str(exc.value)
+
+    monkeypatch.setenv(my.URL_ENV, "mysql://ranger:secret@db.internal:3306/shop")
+    monkeypatch.setattr(my, "connect", lambda params: FakeConnection([pd.DataFrame(columns=["txn_date", "channel"])]))
+    with pytest.raises(SystemExit) as exc:
+        main(["totals", "--mysql", "--table", "raw_transactions", "--out", str(tmp_path / "t.csv")])
+    assert "no column 'amount' (--amount)" in str(exc.value)
