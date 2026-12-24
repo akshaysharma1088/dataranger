@@ -28,6 +28,8 @@ button{font:inherit;cursor:pointer}:focus-visible{outline:2px solid var(--focus)
 .brand{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:600;color:#fff;letter-spacing:.2px}
 .nav{display:flex;flex-direction:column;gap:2px}.nav a{color:#c9d6cf;text-decoration:none;padding:8px 10px;border-radius:6px;font-size:14.5px}
 .nav a[aria-current]{background:rgba(255,255,255,.09);color:#fff;font-weight:600}.nav a:hover{color:#fff}
+.theme-btn{background:rgba(255,255,255,.09);color:#dfe8e3;border:1px solid rgba(255,255,255,.22);border-radius:6px;padding:6px 10px;font-size:13.5px;text-align:left;width:100%}
+.theme-btn:hover{background:rgba(255,255,255,.16);color:#fff}
 .side .foot{margin-top:auto;font-size:12.5px;color:#9db0a6;line-height:1.45}
 main{padding:26px 30px 48px;min-width:0}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap}
@@ -105,7 +107,7 @@ h3{font-size:16px;margin:18px 0 8px;font-weight:600}
 .toast{position:fixed;bottom:20px;right:20px;background:var(--spruce);color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
 .toast.show{opacity:1;transform:none}
 @media (max-width:900px){.app{grid-template-columns:1fr}.side{flex-direction:row;align-items:center;flex-wrap:wrap;padding:12px 16px;gap:12px}
-.nav{flex-direction:row;overflow-x:auto}.side .foot{display:none}main{padding:18px 16px 40px}.work{grid-template-columns:1fr}}
+.nav{flex-direction:row;overflow-x:auto}.theme-btn{width:auto;margin-left:auto}.side .foot{display:none}main{padding:18px 16px 40px}.work{grid-template-columns:1fr}}
 @media (max-width:600px){.stop.clean{display:none}.stop b{transform:scale(.75)}.stop.escalate b{transform:rotate(45deg) scale(.75)}}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
 @media print{:root:root:root{--spruce:#1d332c;--canopy:#2c6a4d;--moss:#e3eee6;--blaze:#d9a21b;--blaze-soft:#fbf1d6;--ember:#b8432f;
@@ -345,6 +347,33 @@ if(sEl){sEl.addEventListener('input',list);sEl.addEventListener('search',list);
  sEl.addEventListener('keydown',e=>{if(!skipKey(e)&&e.key==='Escape'&&sEl.value){sEl.value='';list()}})}
 window.addEventListener('keydown',shortcut);
 window.addEventListener('hashchange',openIncident);
+const THEME_KEY='dataranger-theme';
+const themeBtn=document.getElementById('theme-toggle');
+const darkMQ=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)');
+function readTheme(){try{const v=window.localStorage.getItem(THEME_KEY);return v==='light'||v==='dark'?v:null}catch{return null}}
+function saveTheme(v){try{window.localStorage.setItem(THEME_KEY,v)}catch{}}
+function effectiveTheme(){
+ const explicit=document.documentElement&&document.documentElement.getAttribute('data-theme');
+ if(explicit==='light'||explicit==='dark')return explicit;
+ return darkMQ&&darkMQ.matches?'dark':'light';
+}
+function syncThemeBtn(){
+ if(!themeBtn)return;
+ const dark=effectiveTheme()==='dark';
+ themeBtn.textContent=dark?'Light mode':'Dark mode';
+ themeBtn.setAttribute('aria-label',dark?'Switch to light theme':'Switch to dark theme');
+ themeBtn.setAttribute('aria-pressed',dark?'true':'false');
+}
+const savedTheme=readTheme();
+if(savedTheme&&document.documentElement)document.documentElement.setAttribute('data-theme',savedTheme);
+syncThemeBtn();
+if(themeBtn)themeBtn.addEventListener('click',()=>{
+ const next=effectiveTheme()==='dark'?'light':'dark';
+ if(document.documentElement)document.documentElement.setAttribute('data-theme',next);
+ saveTheme(next);
+ syncThemeBtn();
+});
+if(darkMQ&&darkMQ.addEventListener)darkMQ.addEventListener('change',()=>{if(!readTheme())syncThemeBtn()});
 if(!openIncident()){tabs();render()}
 """
 
@@ -383,6 +412,7 @@ def render(incidents: list[dict], title: str, run_date: str, meta: dict | None =
 <style>{CSS}</style></head><body><div class="app">
 <aside class="side"><div class="brand">{LOGO}DataRanger</div>
 <nav class="nav" aria-label="Sections"><a href="#" aria-current="page">Patrol</a><a href="audit.jsonl">Audit log</a><a href="#gate">Calibration</a></nav>
+<button type="button" class="theme-btn" id="theme-toggle" aria-label="Switch to dark theme" aria-pressed="false">Dark mode</button>
 <div class="foot">Fixes what it can prove.<br>Calls you for the rest.</div></aside>
 <main><div class="top"><div><h1>Morning patrol</h1><p class="sub">{table}, {n_days} daily partitions, run {html.escape(run_date)}</p></div>
 <div class="gatebox" id="gate"><strong>Wrong fixes held under {meta['alpha']:.0%}</strong><span>Certified threshold: a fix may differ from the source totals by at most {meta['lambda'] * 100:.2f}%. Recalibrate as your team reviews decisions.</span></div>{meta_box}</div>

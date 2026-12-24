@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Switch between light and dark themes in the dashboard sidebar** (#284). Adds an accessible keyboard-operable toggle that saves the choice in `localStorage` (wrapped in `try/catch` for restricted local files), follows the system preference when unset, and keeps printed output light.
 - **Build control totals directly from SQLite with `totals --sqlite FILE --table TABLE --out PATH`** (#280). Reads strictly read-only via the existing `file:...?mode=ro` URI, pushes `--days` into the SQLite `SELECT`, and supports `--key`, `--extras` and `--distinct` matching the file source. See `docs/sqlite.md`.
 - **Read Oracle directly with `patrol --oracle`.** Install with `pip install "dataranger[oracle]"` (python-oracledb Thin mode, no Oracle Client). The URL comes from `DATARANGER_ORACLE_URL`, and the three reads run in one read-only transaction. See `docs/oracle.md`.
 - **A short day is no longer passed because its control totals are short too.** A day flagged for a volume drop now goes to a person unless a reload brings the rows back. It used to read "no action needed" when the totals agreed with the short table. A real quiet day, such as a holiday, is now sent for review.

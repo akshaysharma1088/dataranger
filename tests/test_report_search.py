@@ -441,3 +441,101 @@ sel = 0;
 detail();
 assert(!els.detail.innerHTML.includes('Same result'), 'matches do not carry over between incidents');
 """, incidents=[incident, tied])
+
+
+def test_dashboard_has_accessible_theme_toggle_and_light_print():
+    html = render(_sample_incidents(), title="Patrol", run_date="2026-11-26")
+    aside = html[html.index('<aside class="side">'):html.index("</aside>")]
+    assert 'id="theme-toggle"' in aside
+    tag = aside[aside.rindex("<button", 0, aside.index('id="theme-toggle"')):aside.index("</button>", aside.index('id="theme-toggle"')) + 9]
+    assert 'type="button"' in tag
+    assert 'aria-label="' in tag
+    assert 'aria-pressed="' in tag
+    print_block = html[html.index("@media print{"):]
+    print_block = print_block[:print_block.index("</style>")]
+    assert ".side," in print_block and "display:none" in print_block
+    assert "color-scheme:light" in print_block
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_theme_toggle_persists_and_handles_blocked_storage():
+    html = render(_sample_incidents(), title="Patrol", run_date="2026-11-26")
+    data_json = html.split('<script type="application/json" id="data">')[1].split("</script>")[0]
+    js_code = html.split(f'<script type="application/json" id="data">{data_json}</script><script>')[1].split(
+        "</script>"
+    )[0]
+    script = """
+const assert = require('assert');
+function runScenario({ saved = null, blockStorage = false, systemDark = false }) {
+  const store = new Map();
+  if (saved !== null) store.set('dataranger-theme', saved);
+  const rootAttrs = {};
+  const els = {};
+  function makeEl(id) {
+    return {
+      id, value: '', innerHTML: '', textContent: '', dataset: {}, classList: { add(){}, remove(){} },
+      attrs: {}, listeners: {},
+      setAttribute(k, v) { this.attrs[k] = v; },
+      addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); },
+      querySelectorAll() { return []; },
+      querySelector() { return { textContent: '' }; },
+      focus() {}, scrollIntoView() {},
+    };
+  }
+  const getEl = id => (els[id] = els[id] || makeEl(id));
+  els.data = { textContent: %s };
+  const localStorage = {
+    getItem(k) { if (blockStorage) throw new Error('SecurityError'); return store.has(k) ? store.get(k) : null; },
+    setItem(k, v) { if (blockStorage) throw new Error('SecurityError'); store.set(k, v); },
+  };
+  global.document = {
+    body: makeEl('body'),
+    documentElement: {
+      getAttribute(k) { return rootAttrs[k] ?? null; },
+      setAttribute(k, v) { rootAttrs[k] = v; },
+    },
+    getElementById: getEl,
+    querySelectorAll: () => [],
+    querySelector: () => null,
+  };
+  global.window = {
+    location: new URL('file:///report/dashboard.html'),
+    history: { replaceState() {} },
+    localStorage,
+    addEventListener() {},
+    matchMedia: q => ({ matches: systemDark && q.includes('dark'), addEventListener() {} }),
+  };
+  eval(%s);
+  return { btn: getEl('theme-toggle'), rootAttrs, store };
+}
+
+// No saved choice follows system light, and click switches to dark and persists.
+let s = runScenario({});
+assert.strictEqual(s.rootAttrs['data-theme'], undefined);
+assert.strictEqual(s.btn.textContent, 'Dark mode');
+assert.strictEqual(s.btn.attrs['aria-pressed'], 'false');
+s.btn.listeners.click[0]();
+assert.strictEqual(s.rootAttrs['data-theme'], 'dark');
+assert.strictEqual(s.store.get('dataranger-theme'), 'dark');
+assert.strictEqual(s.btn.textContent, 'Light mode');
+assert.strictEqual(s.btn.attrs['aria-pressed'], 'true');
+assert.strictEqual(s.btn.attrs['aria-label'], 'Switch to light theme');
+
+// Saved dark is applied on load, and clicking switches back to light.
+s = runScenario({ saved: 'dark' });
+assert.strictEqual(s.rootAttrs['data-theme'], 'dark');
+assert.strictEqual(s.btn.textContent, 'Light mode');
+s.btn.listeners.click[0]();
+assert.strictEqual(s.rootAttrs['data-theme'], 'light');
+assert.strictEqual(s.store.get('dataranger-theme'), 'light');
+
+// Blocked storage (private / strict file://) does not break rendering or toggling.
+s = runScenario({ blockStorage: true, systemDark: true });
+assert.strictEqual(s.rootAttrs['data-theme'], undefined);
+assert.strictEqual(s.btn.textContent, 'Light mode');
+s.btn.listeners.click[0]();
+assert.strictEqual(s.rootAttrs['data-theme'], 'light');
+assert.strictEqual(s.btn.textContent, 'Dark mode');
+""" % (json.dumps(data_json), json.dumps(js_code))
+    proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr + proc.stdout
