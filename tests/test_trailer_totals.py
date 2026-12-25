@@ -16,6 +16,15 @@ def test_read_trailer_delimited_last_line(tmp_path):
     assert read_trailer(str(f), fmt) == (2, 35.50)
 
 
+@pytest.mark.parametrize("amount", ["NaN", "inf", "-Infinity", "1e999"])
+def test_read_trailer_rejects_non_finite_amounts(tmp_path, amount):
+    f = tmp_path / "payments.csv"
+    f.write_text(f"2,{amount}\n")
+    fmt = TrailerFormat(count_field=0, amount_field=1)
+    with pytest.raises(ValueError, match="amount from field 1.*finite"):
+        read_trailer(str(f), fmt)
+
+
 def test_read_trailer_without_a_record_type_marker_uses_the_last_line(tmp_path):
     f = tmp_path / "payments.csv"
     f.write_text("1,P001,10.00\n2,P002,25.50\n2,35.50\n")
