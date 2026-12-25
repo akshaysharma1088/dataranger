@@ -66,7 +66,7 @@ def read_trailer(path: str, fmt: TrailerFormat, encoding: str = "utf-8") -> tupl
     """Read one delivery file's trailer (or a sidecar control file) and return (n, amount).
 
     Raises ValueError if the file has no lines, or no line matches `record_type_value` when one is
-    given, or the count/amount fields do not parse as a whole number and a number.
+    given, or the count/amount fields do not parse as a whole number and a finite number.
     """
     lines = [ln for ln in Path(path).read_text(encoding=encoding).splitlines() if ln.strip()]
     if not lines:
@@ -86,6 +86,8 @@ def read_trailer(path: str, fmt: TrailerFormat, encoding: str = "utf-8") -> tupl
         raise ValueError(f"{path}: could not read the record count from field {fmt.count_field}: {e}") from None
     try:
         amount = float(_field(line, parts, fmt.amount_field))
+        if not math.isfinite(amount):
+            raise ValueError("expected a finite number")
     except (ValueError, IndexError) as e:
         raise ValueError(f"{path}: could not read the record amount from field {fmt.amount_field}: {e}") from None
     return n, amount
