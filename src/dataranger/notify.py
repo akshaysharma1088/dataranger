@@ -26,6 +26,10 @@ ROCKET_CHAT_LIMIT = 5000
 GOOGLE_CHAT_HOSTS = ("chat.googleapis.com",)
 GOOGLE_CHAT_LIMIT = 4096
 
+TELEGRAM_HOST = "api.telegram.org"
+TELEGRAM_CHAT_ENV = "DATARANGER_TELEGRAM_CHAT_ID"
+TELEGRAM_LIMIT = 4096
+
 # PagerDuty's Events API v2 wants a trigger or resolve event that carries a routing key, which is read from
 # the environment because the URL alone is the same for every PagerDuty service. A trigger's summary holds
 # at most 1,024 characters.
@@ -187,12 +191,18 @@ def payload(url: str, text: str) -> dict:
     and Rocket.Chat (cut to 5,000 characters for Rocket.Chat),
     ``{"content": text}`` for Discord (cut to its 2,000 character limit), ``{"text": ...}``
     with plain-line formatting for Google Chat (``chat.googleapis.com``, cut to 4,096 characters),
+    plain text and a chat ID for Telegram (cut to 4,096 characters),
     an Adaptive Card message holding the same text for a Teams Workflows webhook, and an Events API v2
     event for PagerDuty (``events.pagerduty.com``), with the routing key from ``DATARANGER_PAGERDUTY_ROUTING_KEY``:
     a trigger when an incident needs a person, and a resolve of the table's alert when nothing does. Raises
-    ValueError for a PagerDuty URL when that key is not set."""
+    ValueError when the PagerDuty routing key or Telegram chat ID is missing."""
     parsed = urlsplit(url)
     host = (parsed.hostname or "").lower()
+    if host == TELEGRAM_HOST:
+        chat_id = os.environ.get(TELEGRAM_CHAT_ENV, "").strip()
+        if not chat_id:
+            raise ValueError(f"{TELEGRAM_CHAT_ENV} is not set")
+        return {"chat_id": chat_id, "text": _cut_markdown(text, TELEGRAM_LIMIT, "Telegram")}
     if host in PAGERDUTY_HOSTS:
         routing_key = os.environ.get(PAGERDUTY_KEY_ENV, "").strip()
         if not routing_key:
@@ -220,8 +230,14 @@ def post(url: str, text: str, timeout: float = TIMEOUT) -> str | None:
     and so is a PagerDuty routing key, which is never part of the reason either.
     """
     try:
-        if urlsplit(url).scheme not in ("http", "https"):
+        parsed = urlsplit(url)
+        if parsed.scheme not in ("http", "https"):
             return "the webhook URL must start with https:// (or http://)"
+        if parsed.hostname == TELEGRAM_HOST:
+            if parsed.scheme != "https" or not re.fullmatch(r"/bot[^/]+/sendMessage/?", parsed.path):
+                return "use the HTTPS sendMessage URL for the Telegram bot; nothing was sent"
+            if not os.environ.get(TELEGRAM_CHAT_ENV, "").strip():
+                return f"set {TELEGRAM_CHAT_ENV} to the Telegram chat ID; nothing was sent"
         if _is_pagerduty(url) and not os.environ.get(PAGERDUTY_KEY_ENV, "").strip():
             return f"set {PAGERDUTY_KEY_ENV} to the routing key of a PagerDuty service; nothing was sent"
         request = urllib.request.Request(

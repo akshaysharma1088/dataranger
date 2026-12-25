@@ -81,6 +81,7 @@ Supported incoming webhooks:
 - **Microsoft Teams Workflows** (`.logic.azure.com`, `.powerplatform.com`; sent as an Adaptive Card)
 - **Discord** (`discord.com`, `discordapp.com`; sent as `{"content": ...}`, cut at 2,000 characters)
 - **Google Chat** (`chat.googleapis.com`; sent as `{"text": ...}` with plain-line formatting instead of Markdown tables, cut at 4,096 characters)
+- **Telegram** (Bot API `sendMessage`, up to 4,096 characters, see setup below)
 - **PagerDuty** (`events.pagerduty.com`, `events.eu.pagerduty.com`; sent as an Events API v2 trigger or resolve event, see below)
 
 ### Mattermost and Rocket.Chat
@@ -89,6 +90,19 @@ Supported incoming webhooks:
 - **Rocket.Chat:** Go to [Manage > Workspace > Integrations > New > Incoming](https://docs.rocket.chat/docs/integrations). Enable the integration, set **Post to Channel** and **Post as** (a channel member with permission to impersonate other users), then save and copy the **Webhook URL** (`/hooks/<id>/<token>`). DataRanger cuts at a line break and notes what was left out to fit the default of 5,000 characters (some emoji count as two). If your workspace sets a lower [message limit](https://docs.rocket.chat/docs/message), it may still reject the summary.
 
 Store the URL as `DATARANGER_WEBHOOK` in your scheduler's secrets. Neither service needs a particular hostname. Both get the same `{"text": ...}` body as Slack. On hosts without a special payload format, the Rocket.Chat limit applies to any path ending in `/hooks/<id>/<token>`, including behind a site prefix.
+
+### Telegram
+
+Create a bot with @BotFather. Start a conversation with the bot or add it to a group where it can post.
+Set `DATARANGER_TELEGRAM_CHAT_ID` to the destination chat ID (keep the minus sign for groups) or a channel
+username such as `@patrol_alerts`. Store the full `https://api.telegram.org/bot<token>/sendMessage` URL
+as the secret `DATARANGER_WEBHOOK` in your scheduler. It contains the bot token, so keep it out of command
+history and logs.
+
+For example, with both variables set, run your usual patrol with `--notify-always` to check delivery even
+on a clean day. Remove that flag to send only when someone needs to review an incident. The bot sends
+[plain text](https://core.telegram.org/bots/api#sendmessage) and cuts long summaries at whole lines to fit
+4,096 characters. A missing chat ID skips delivery and prints a note without changing the patrol exit code.
 
 ### PagerDuty
 

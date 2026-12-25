@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Send patrol alerts to Telegram** (#288). Set `DATARANGER_TELEGRAM_CHAT_ID` and use the bot's `sendMessage` URL as the webhook. See [setup](docs/automation.md#telegram).
+
 - **Switch between light and dark themes in the dashboard sidebar** (#284). Adds an accessible keyboard-operable toggle that saves the choice in `localStorage` (wrapped in `try/catch` for restricted local files), follows the system preference when unset, and keeps printed output light.
 - **Build control totals directly from SQLite with `totals --sqlite FILE --table TABLE --out PATH`** (#280). Reads strictly read-only via the existing `file:...?mode=ro` URI, pushes `--days` into the SQLite `SELECT`, and supports `--key`, `--extras` and `--distinct` matching the file source. See `docs/sqlite.md`.
 - **Write a JUnit XML report with `patrol --junit-out FILE`** (#286). The report holds one test case per incident, with a failure when an incident needs a person and a pass when it was fixed or checked and left alone. A clean patrol writes one passing case, and the exit code does not change. See the JUnit XML report section in `docs/automation.md`.

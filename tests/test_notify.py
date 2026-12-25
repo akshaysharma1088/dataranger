@@ -408,3 +408,65 @@ def test_pagerduty_does_not_change_the_other_payloads(monkeypatch):
     assert payload("https://discord.com/api/webhooks/1/abc", "hi") == {"content": "hi"}
     assert payload("https://chat.googleapis.com/v1/spaces/AAAA/messages?key=k", "hi") == {"text": "hi"}
     assert payload("https://pagerduty.example.com/v2/enqueue", "hi") == {"text": "hi"}
+
+
+TELEGRAM_URL = "https://api.telegram.org/bot123:private-token/sendMessage"
+
+
+def test_telegram_patrol_posts_plain_text(monkeypatch, sent_requests, patrol_args, capsys):
+    monkeypatch.setenv("DATARANGER_TELEGRAM_CHAT_ID", " -10012345 ")
+    assert main(patrol_args + ["--notify-webhook", TELEGRAM_URL]) == 0
+    (request,) = sent_requests
+    assert request["url"] == TELEGRAM_URL and request["type"] == "application/json"
+    body = request["body"]
+    assert set(body) == {"chat_id", "text"} and body["chat_id"] == "-10012345"
+    assert "gold.payments" in body["text"] and "Needs a person" in body["text"]
+    captured = capsys.readouterr()
+    assert "private-token" not in captured.out + captured.err
+
+
+def test_telegram_limit_and_host(monkeypatch):
+    monkeypatch.setenv("DATARANGER_TELEGRAM_CHAT_ID", "@alerts")
+    text = "数" * 4096
+    assert payload(TELEGRAM_URL, text) == {"chat_id": "@alerts", "text": text}
+    long_summary = "## Patrol\n" + "| 2026-01-02 | Needs review |\n" * 200
+    shortened = payload(TELEGRAM_URL, long_summary)["text"]
+    assert shortened.startswith("## Patrol\n") and len(shortened) <= 4096
+    assert "more partitions left out" in shortened
+    assert payload("https://api.telegram.org.example.com/hooks", text) == {"text": text}
+
+
+@pytest.mark.parametrize("chat_id", [None, "  "])
+def test_missing_telegram_chat_id_sends_nothing(monkeypatch, sent_requests, patrol_args, capsys, chat_id):
+    monkeypatch.setenv("DATARANGER_WEBHOOK", TELEGRAM_URL)
+    if chat_id is None:
+        monkeypatch.delenv("DATARANGER_TELEGRAM_CHAT_ID", raising=False)
+    else:
+        monkeypatch.setenv("DATARANGER_TELEGRAM_CHAT_ID", chat_id)
+    assert main(patrol_args) == 0
+    captured = capsys.readouterr()
+    assert "DATARANGER_TELEGRAM_CHAT_ID" in captured.err
+    assert "private-token" not in captured.out + captured.err
+    assert not sent_requests
+    with pytest.raises(ValueError, match="DATARANGER_TELEGRAM_CHAT_ID"):
+        payload(TELEGRAM_URL, "summary")
+
+
+def test_telegram_error_does_not_echo_bot_token(monkeypatch, patrol_args, capsys):
+    def refused(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 401, request.full_url, None, None)
+
+    monkeypatch.setattr("dataranger.notify.urllib.request.urlopen", refused)
+    monkeypatch.setenv("DATARANGER_TELEGRAM_CHAT_ID", "@alerts")
+    assert main(patrol_args + ["--notify-webhook", TELEGRAM_URL]) == 0
+    captured = capsys.readouterr()
+    assert "HTTP 401" in captured.err
+    assert "private-token" not in captured.out + captured.err
+
+
+@pytest.mark.parametrize("url", [TELEGRAM_URL.replace("https:", "http:"), TELEGRAM_URL.replace("sendMessage", "getMe")])
+def test_bad_telegram_endpoint_sends_nothing(url, monkeypatch, sent_requests):
+    monkeypatch.setenv("DATARANGER_TELEGRAM_CHAT_ID", "@alerts")
+    reason = post(url, "summary")
+    assert "sendMessage" in reason and "private-token" not in reason
+    assert not sent_requests

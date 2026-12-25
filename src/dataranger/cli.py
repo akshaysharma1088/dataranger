@@ -211,7 +211,7 @@ def build_parser() -> argparse.ArgumentParser:
     pt.add_argument("--fail-on-escalate", action="store_true", help="exit with code 2 if any incident needs review")
     pt.add_argument("--notify-webhook", metavar="URL", default=None,
                     help="post a summary to this Slack, Teams, Discord, Google Chat, Mattermost or Rocket.Chat "
-                         "incoming webhook, or page "
+                         "incoming webhook, send to Telegram (needs DATARANGER_TELEGRAM_CHAT_ID), or page "
                          "PagerDuty (needs DATARANGER_PAGERDUTY_ROUTING_KEY), when an incident needs a person "
                          "(default: DATARANGER_WEBHOOK)")
     pt.add_argument("--notify-always", action="store_true",
