@@ -25,6 +25,10 @@
 </p>
 
 <p align="center">
+  <sub>English · <a href="docs/i18n/README.es.md">Español</a></sub>
+</p>
+
+<p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/readme/stats-dark.svg?v=4"><img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/readme/stats.svg?v=4" width="100%" alt="Share of incidents that ended with a wrong fix applied: rules engine 31.1 percent, agent checked by monitors 23.8 percent, DataRanger 0.56 percent, on synthetic data"></picture>
 </p>
 
