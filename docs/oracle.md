@@ -7,11 +7,26 @@ dataranger patrol --oracle --table sales.transactions --ref-table sales.customer
   --manifest-table sales.control_totals --days 7
 ```
 
-The `dataranger[oracle]` extra installs [python-oracledb](https://python-oracledb.readthedocs.io/), used in its Thin mode, so no Oracle Client libraries are needed. Thin mode talks to Oracle Database 12.1 and later. DataRanger runs `SET TRANSACTION READ ONLY` and then three `SELECT` statements, so all three see the same snapshot. If a table was created, truncated or altered moments earlier, Oracle may answer `ORA-01466`; DataRanger then waits a few seconds and tries again in a new transaction. Only the mapped columns of the facts are selected. The connection names itself `dataranger` in the `MODULE` column of `V$SESSION`.
+The `dataranger[oracle]` extra installs [python-oracledb](https://python-oracledb.readthedocs.io/), used in its Thin mode, so no Oracle Client libraries are needed. Thin mode talks to Oracle Database 12.1 and later. A patrol runs `SET TRANSACTION READ ONLY` and then three `SELECT` statements, so all three see the same snapshot. If a table was created, truncated or altered moments earlier, Oracle may answer `ORA-01466`. DataRanger then waits a few seconds and tries again in a new transaction. Only the mapped columns of the facts are selected. The connection names itself `dataranger` in the `MODULE` column of `V$SESSION`.
+
+## Build control totals
+
+If the raw data is in Oracle, use the same connection settings to build a local control totals file.
+
+```bash
+dataranger totals --oracle --table sales.raw_transactions --days 7 \
+  --key txn_id --extras min_max --distinct customer_id --out control_totals.csv
+```
+
+The command runs one `SELECT` in a read-only transaction. Oracle filters the dates and returns only the requested columns. DataRanger computes the totals locally, just as for `--facts-file`. The example reads rows dated from six days ago onward. Omit `--days` to read the full table.
+
+Each date has a row for each segment and a `*` row for the whole day. Rows without a segment count only toward the whole day. The example adds a hash total, the smallest and largest amounts and the distinct customer count to each whole-day row.
+
+Use `--date`, `--segment` and `--amount` to map other column names. Write the result with `--out` and pass it to a file-based patrol with `--manifest-file control_totals.csv`. The command does not create an Oracle table.
 
 ## Use a read-only user
 
-Connect as a user that has `SELECT` on the three tables and nothing more. The read-only transaction refuses `INSERT`, `UPDATE` and `DELETE`, but Oracle does not apply it to `SYS`, and it is not a substitute for grants.
+Grant the user only `SELECT` on the tables the command reads. A patrol needs three tables and `totals` needs only the raw table. The read-only transaction refuses `INSERT`, `UPDATE` and `DELETE`, but Oracle does not apply it to `SYS`, and it is not a substitute for grants.
 
 ## The URL
 

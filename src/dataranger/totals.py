@@ -313,13 +313,12 @@ def control_totals(con: duckdb.DuckDBPyConnection, relation: str, date: str, seg
     return out
 
 
-def build(*, db: str | None = None, sqlite: str | None = None, mysql: str | None = None,
+def build(*, db: str | None = None, sqlite: str | None = None, mysql: str | None = None, oracle: str | None = None,
           table: str | None = None, facts_file: str | None = None, date: str = "txn_date",
           segment: str = "channel", amount: str = "amount", key: str | None = None,
           min_max: bool = False, distinct: tuple[str, ...] | list[str] = (),
           sheet: str | None = None, snowflake: str | None = None, days: int | None = None) -> pd.DataFrame:
-    """Read the source table (a DuckDB table, a SQLite table, a MySQL/MariaDB table, a Snowflake table,
-    a CSV/Parquet file or a workbook) and return its control totals."""
+    """Return control totals for a DuckDB, SQLite, MySQL/MariaDB, Oracle or Snowflake table, or a file."""
     if snowflake is not None:
         from .connectors.snowflake import totals_from_snowflake
         return totals_from_snowflake(table, date=date, segment=segment, amount=amount,
@@ -333,8 +332,13 @@ def build(*, db: str | None = None, sqlite: str | None = None, mysql: str | None
         return totals_from_mysql(table, date=date, segment=segment, amount=amount,
                                  key=key, min_max=min_max, distinct=distinct, days=days,
                                  url_env=mysql or None)
+    if oracle is not None:
+        from .connectors.oracle import totals_from_oracle
+        return totals_from_oracle(table, date=date, segment=segment, amount=amount,
+                                  key=key, min_max=min_max, distinct=distinct, days=days,
+                                  url_env=oracle or None)
     if days is not None:
-        raise ValueError("--days is only supported with --snowflake, --sqlite or --mysql")
+        raise ValueError("--days is only supported with --snowflake, --sqlite, --mysql or --oracle")
     con = duckdb.connect(db, read_only=True) if db else duckdb.connect()
     try:
         return control_totals(con, _relation(con, table if db else None, facts_file, sheet), date, segment, amount,

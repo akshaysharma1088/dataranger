@@ -1,4 +1,4 @@
-"""The direct Oracle source: `patrol --oracle`.
+"""The direct Oracle source: `patrol --oracle` and `totals --oracle`.
 
 As with `--postgres`, the URL comes from an environment variable, never from a flag, the transaction is
 read-only, and the password is scrubbed from anything this code prints. Most tests stub the driver; the ones
@@ -289,6 +289,95 @@ def test_the_cli_wants_all_three_tables(tmp_path, capsys):
     assert "missing --ref-table, --manifest-table for the --oracle source" in capsys.readouterr().err
 
 
+def test_totals_selects_only_mapped_columns_and_days(monkeypatch, tmp_path):
+    from dataranger.cli import main
+
+    raw = pd.DataFrame({
+        "DATE": [date.today()] * 3,
+        "LEVEL": ["web  ", "web  ", None],
+        "VALUE": [10.5, 2.0, 3.0],
+        "BUYER": pd.Series([2**53, 2**53 + 1, None], dtype=object),
+    })
+    conn = FakeConnection([raw], {"LEVEL": "DB_TYPE_CHAR"})
+    seen = {}
+
+    def connect(params):
+        seen.update(params)
+        return conn
+
+    monkeypatch.setattr(ora, "connect", connect)
+    monkeypatch.setenv(ora.URL_ENV, "oracle://other@db.internal/other")
+    monkeypatch.setenv("SALES_URL", URL)
+    out = tmp_path / "totals.csv"
+    assert main(["totals", "--oracle", "SALES_URL", "--table", "sales.order", "--date", "date",
+                 "--segment", "level", "--amount", "value", "--distinct", "buyer", "--distinct", "LEVEL",
+                 "--days", "7", "--out", str(out)]) == 0
+    assert seen["url"] == URL and conn.closed
+    assert conn.queries == ['select "DATE", "LEVEL", value, buyer from sales."ORDER" '
+                            f"""where "DATE" >= DATE '{sql.cutoff(7)}'"""]
+    got = pd.read_csv(out)
+    assert list(got["level"]) == ["*", "web"]
+    assert list(got["n"]) == [3, 2]
+    assert list(got["amount"]) == [15.5, 12.5]
+    assert got.loc[0, "distinct_buyer"] == 2
+    assert got.loc[0, "distinct_level"] == 1
+
+
+@pytest.mark.parametrize("args, message", [
+    ([], "--oracle needs --table"),
+    (["--table", "facts", "--mysql"], "give --db"),
+    (["--from-trailer", "file.csv"], "--from-trailer is its own source"),
+    (["--table", "facts", "--out-table", "totals"], "with --oracle use --out"),
+])
+def test_totals_oracle_argument_errors(args, message, capsys):
+    from dataranger.cli import main
+
+    with pytest.raises(SystemExit) as exc:
+        main(["totals", "--oracle", *args])
+    assert exc.value.code == 2
+    assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("args, message", [
+    (["--table", "sales..facts"], "source table name"),
+    (["--table", "facts", "--distinct", "x, y"], "column name"),
+    (["--table", "facts", "--days", "0"], "days must be"),
+    (["--table", "facts", "--days", "999999999"], "--days is too large"),
+    (["--table", "facts"], ora.URL_ENV),
+    ([URL, "--table", "facts"], "environment variable name"),
+])
+def test_totals_oracle_validates_before_connecting(args, message, monkeypatch, tmp_path):
+    from dataranger.cli import main
+
+    monkeypatch.delenv(ora.URL_ENV, raising=False)
+    monkeypatch.setattr(ora, "connect", lambda params: pytest.fail("unexpected connection"))
+    out = tmp_path / "totals.csv"
+    with pytest.raises(SystemExit, match=message) as exc:
+        main(["totals", "--oracle", *args, "--out", str(out)])
+    assert "secret" not in str(exc.value) and not out.exists()
+
+
+@pytest.mark.parametrize("query_fails", [False, True])
+def test_totals_oracle_scrubs_errors_even_if_close_fails(query_fails, monkeypatch, tmp_path):
+    from dataranger.cli import main
+
+    class BrokenClose(FakeConnection):
+        def close(self):
+            super().close()
+            raise RuntimeError("close failed p@ss p%40ss abc#xyz abc%23xyz")
+
+    monkeypatch.setenv(ora.URL_ENV, "oracle://ranger:p%40ss@db.internal/shop?password=abc%23xyz")
+    error = RuntimeError("read failed p@ss p%40ss abc#xyz abc%23xyz") if query_fails else None
+    conn = BrokenClose(_frames(), error=error)
+    monkeypatch.setattr(ora, "connect", lambda params: conn)
+    out = tmp_path / "totals.csv"
+    with pytest.raises(SystemExit) as exc:
+        main(["totals", "--oracle", "--table", "facts", "--out", str(out)])
+    operation = "read" if query_fails else "close"
+    assert str(exc.value) == f"totals: Oracle query failed: {operation} failed *** *** *** ***"
+    assert conn.closed and not out.exists()
+
+
 # --- against a real server -------------------------------------------------------------------------------------
 
 
@@ -332,6 +421,45 @@ def _load(url, tables):
         conn.commit()
     finally:
         conn.close()
+
+
+@pytest.mark.parametrize("live", [False, pytest.param(True, marks=needs_server)], ids=["fake", "oracle"])
+def test_totals_from_oracle_matches_file_and_patrol_accepts_it(live, monkeypatch, tmp_path):
+    from dataranger.cli import main
+
+    today = datetime.combine(date.today(), datetime.min.time())
+    raw = pd.DataFrame({
+        "txn_id": [1, 2, 3, 4, 5],
+        "customer_id": [10, 10, 11, 11, 10],
+        "txn_date": [today - timedelta(days=10), today - timedelta(hours=1), today,
+                     today + timedelta(hours=1), today + timedelta(hours=2)],
+        "channel": ["web", "app", "web", None, "app"],
+        "amount": [99.0, 10.25, 5.50, 2.75, None],
+    })
+    recent = raw.iloc[1:]
+    if live:
+        _load(SERVER, {"dr_raw_totals": raw})  # DATE with time of day and NUMBER(18,2)
+        monkeypatch.setenv(ora.URL_ENV, SERVER)
+    else:
+        frame = recent.rename(columns=str.upper)
+        monkeypatch.setattr(ora, "connect", lambda params: FakeConnection([frame]))
+        monkeypatch.setenv(ora.URL_ENV, URL)
+
+    facts, refs = tmp_path / "facts.csv", tmp_path / "refs.csv"
+    recent.to_csv(facts, index=False)
+    raw[["customer_id"]].drop_duplicates().to_csv(refs, index=False)
+    actual, expected = tmp_path / "oracle.csv", tmp_path / "file.csv"
+    flags = ["--key", "txn_id", "--extras", "hash_total,min_max", "--distinct", "customer_id"]
+    assert main(["totals", "--oracle", "--table", "dr_raw_totals", "--days", "7", *flags, "--out", str(actual)]) == 0
+    assert main(["totals", "--facts-file", str(facts), *flags, "--out", str(expected)]) == 0
+    got = pd.read_csv(actual)
+    assert list(got.columns) == ["txn_date", "channel", "n", "amount", "hash_total",
+                                 "min_amount", "max_amount", "distinct_customer_id"]
+    pd.testing.assert_frame_equal(got, pd.read_csv(expected), check_dtype=False)
+    report = tmp_path / "report"
+    assert main(["patrol", "--facts-file", str(facts), "--ref-file", str(refs),
+                 "--manifest-file", str(actual), "--out", str(report), "--quiet"]) == 0
+    assert (report / "dashboard.html").is_file()
 
 
 @needs_server
