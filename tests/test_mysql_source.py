@@ -564,3 +564,29 @@ def test_totals_from_mysql_on_a_real_server_decimal_matches_file(url, tmp_path, 
     assert main(["totals", "--mysql", "--table", "cli_raw_totals", *common, "--out", str(out_mysql)]) == 0
     assert main(["totals", "--facts-file", str(raw_csv), *common, "--out", str(out_file)]) == 0
     pd.testing.assert_frame_equal(pd.read_csv(out_mysql), pd.read_csv(out_file), check_dtype=False)
+
+
+def test_totals_from_mysql_preserves_nullable_bigint_distinct_count(tmp_path, monkeypatch):
+    from dataranger.cli import main
+
+    raw = pd.DataFrame({
+        "txn_date": [date(2026, 12, 25)] * 3,
+        "channel": ["card"] * 3,
+        "amount": [1, 1, 1],
+        "customer_id": pd.Series([2**53, 2**53 + 1, None], dtype=object),
+    })
+    raw_csv = tmp_path / "raw_bigint.csv"
+    raw.to_csv(raw_csv, index=False)
+
+    monkeypatch.setenv(my.URL_ENV, "mysql://ranger:secret@db.internal:3306/shop")
+    monkeypatch.setattr(my, "connect", lambda params: FakeConnection([raw.head(0), raw]))
+    out_mysql = tmp_path / "totals_mysql_bigint.csv"
+    out_file = tmp_path / "totals_file_bigint.csv"
+    common = ["--distinct", "customer_id"]
+    assert main(["totals", "--mysql", "--table", "raw_transactions", *common, "--out", str(out_mysql)]) == 0
+    assert main(["totals", "--facts-file", str(raw_csv), *common, "--out", str(out_file)]) == 0
+    got = pd.read_csv(out_mysql)
+    want = pd.read_csv(out_file)
+    assert int(got.loc[got["channel"] == "*", "distinct_customer_id"].iloc[0]) == 2
+    assert int(want.loc[want["channel"] == "*", "distinct_customer_id"].iloc[0]) == 2
+    pd.testing.assert_frame_equal(got, want, check_dtype=False)

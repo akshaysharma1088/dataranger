@@ -125,14 +125,38 @@ def connect(params: dict):
     return driver.connect(**args)
 
 
+def _column_values(values: list):
+    """Preserve nullable integer precision before pandas coerces int + None columns to float64."""
+    if (
+        any(v is None for v in values)
+        and any(isinstance(v, int) and not isinstance(v, bool) for v in values)
+        and all(v is None or (isinstance(v, int) and not isinstance(v, bool)) for v in values)
+    ):
+        ints = [v for v in values if v is not None]
+        if all(-(2**63) <= v < 2**63 for v in ints):
+            return pd.array(values, dtype="Int64")
+        if all(0 <= v < 2**64 for v in ints):
+            return pd.array(values, dtype="UInt64")
+        return pd.Series(values, dtype=object)
+    return values
+
+
 def _frame(conn, query: str) -> pd.DataFrame:
     cur = conn.cursor()
     try:
         cur.execute(query)
         columns = [d[0] for d in cur.description]
-        return pd.DataFrame(list(cur.fetchall()), columns=columns)
+        rows = list(cur.fetchall())
     finally:
         cur.close()
+    if not rows:
+        return pd.DataFrame(columns=columns)
+    if len(set(columns)) == len(columns):
+        return pd.DataFrame({
+            col: _column_values([row[i] for row in rows])
+            for i, col in enumerate(columns)
+        })
+    return pd.DataFrame(rows, columns=columns)
 
 
 def _first_line(e: Exception) -> str:
