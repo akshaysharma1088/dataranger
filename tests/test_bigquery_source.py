@@ -87,3 +87,19 @@ def test_cap_is_not_silently_ignored_for_another_source(capsys):
     with pytest.raises(SystemExit):
         main(["patrol", "--sqlite", "unused.db", *TABLES, "--maximum-bytes-billed", "100"])
     assert "--maximum-bytes-billed requires --bigquery" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("field_type", ["INTEGER", "INT64"])
+def test_nullable_ids_keep_integer_precision(client, field_type):
+    class Rows(list):
+        schema = [SimpleNamespace(name="txn_id", field_type=field_type, mode="NULLABLE"),
+                  SimpleNamespace(name="items", field_type=field_type, mode="REPEATED")]
+
+    rows = Rows([dict(txn_id=value, items=[1, 2]) for value in (2**53, 2**53 + 1, None)])
+    client.query = lambda query, job_config: SimpleNamespace(result=lambda: rows)
+
+    frame = bq._frame(client, "select txn_id, items from sales")
+    assert frame.txn_id.iloc[:2].tolist() == [2**53, 2**53 + 1]
+    assert frame.txn_id.isna().tolist() == [False, False, True]
+    assert not frame.txn_id.duplicated().any()
+    assert frame["items"].tolist() == [[1, 2]] * 3

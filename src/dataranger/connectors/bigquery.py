@@ -71,8 +71,21 @@ def _frame(client, query: str, maximum_bytes_billed: int | None = None) -> pd.Da
     except ImportError:  # a test's stand-in client
         pass
     rows = client.query(query, job_config=job_config).result()
-    columns = [field.name for field in rows.schema]
-    return pd.DataFrame([tuple(row.values()) for row in rows], columns=columns)
+    # Infer by column. With a NULL, ordinary float inference can round distinct
+    # transaction IDs above 2**53 to the same value before a later cast.
+    fields = rows.schema
+    columns = [[] for _ in fields]
+    for row in rows:
+        for column, value in zip(columns, row.values(), strict=True):
+            column.append(value)
+    data = {}
+    for i, field in enumerate(fields):
+        scalar = getattr(field, "mode", None) != "REPEATED"
+        if scalar and getattr(field, "field_type", None) in ("INT64", "INTEGER"):
+            data[i] = pd.array(columns[i], dtype="Int64")
+        else:
+            data[i] = columns[i]
+    return pd.DataFrame(data).set_axis([field.name for field in fields], axis=1)
 
 
 def run_queries(queries, params: dict, opener=None) -> tuple:
