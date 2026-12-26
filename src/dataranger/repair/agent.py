@@ -148,7 +148,7 @@ def _is_shortfall(part: pd.DataFrame, manifest: pd.DataFrame, d) -> bool:
 
 def run(case: Case, granularity: str = "channel", retention_days: int = 14, reconcile: bool = True,
         extra: dict[str, F.Fix | None] | None = None, check_invariants: bool = True,
-        lateness_days: int = 0) -> list[dict]:
+        lateness_days: int = 0, proposed: dict[tuple[str, str], F.Fix] | None = None) -> list[dict]:
     """`extra` maps a partition to a fix from another proposer (an LLM); it is verified like the rest
     and marked with source 'llm'. A None value records that the proposer chose to escalate.
 
@@ -156,7 +156,10 @@ def run(case: Case, granularity: str = "channel", retention_days: int = 14, reco
     shortfall -- for this many days after it occurs, measured from the most recent day in the
     patrol (DataRanger has no load-time to measure from). A surplus of rows is still reported as
     an ordinary incident even inside the window; duplicates, orphan references and schema drift
-    are unaffected."""
+    are unaffected.
+
+    The records name each fix by its text. `proposed`, if given, is filled with the fixes themselves, by
+    (partition, text), so a caller can apply exactly the one that was verified."""
     inst = case.instance
     wh = {k: v.copy() for k, v in case.warehouse.items()}
     src_t = case.source["transactions"]
@@ -214,6 +217,8 @@ def run(case: Case, granularity: str = "channel", retention_days: int = 14, reco
             else:
                 cands.append(llm_fix)
                 src_of[llm_fix] = "llm"
+        if proposed is not None:
+            proposed.update({(p, str(fx)): fx for fx in cands})
         rows = []
         for fx in cands:
             try:

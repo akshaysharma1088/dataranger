@@ -28,6 +28,7 @@ from .connectors import sql
 from .repair import fixes as F
 from .repair.agent import run
 from .repair.gate import select
+from .repair.verify import residual
 
 # Threshold calibrated on the DQ-Repair benchmark for alpha = 1% (per-channel control totals).
 # Recalibrate on your own labeled decisions with `dataranger calibrate` as soon as you have them.
@@ -226,8 +227,9 @@ def patrol(facts: pd.DataFrame, refs: pd.DataFrame, manifest: pd.DataFrame, mapp
     inst = Instance(seed=0, size="user", days=days, customers=cust, source_txn=src)
     case = Case(instance=inst, source={"transactions": src, "customers": cust},
                 warehouse={"transactions": t, "customers": cust}, issues=[], manifest=man)
+    proposed: dict = {}  # the fixes behind the candidates' names, by (partition, name)
     recs = run(case, retention_days=retention_days if source_facts is not None else -10**6,
-              lateness_days=lateness_days)
+              lateness_days=lateness_days, proposed=proposed)
     fixed = t.copy()
     if mapping.row_id:  # carried through the fixes, never seen by the detectors or the gate
         fixed[ROW_ID] = facts[mapping.row_id].reindex(t.index).to_numpy()
@@ -252,8 +254,13 @@ def patrol(facts: pd.DataFrame, refs: pd.DataFrame, manifest: pd.DataFrame, mapp
                 d = pd.Timestamp(r["partition"]).date()
                 part = fixed[fixed["txn_date"] == d]
                 sp = src[src["txn_date"] == d] if len(src) else None
-                fx = _parse(c["fix"])
-                new = F.apply(fx, part, sp, cust)
+                new = F.apply(proposed[r["partition"], c["fix"]], part, sp, cust)
+                if residual(new, man, d) > lam + 1e-9:  # what is written must match too, not only what was proven
+                    r["decision"] = "escalate"
+                    r.pop("applied", None)
+                    r["held_for"] = "the repaired day does not match the control totals"
+                    r["chosen"] = c
+                    continue
                 held = _restricted(restrictions, table, d, r, part, new)
                 if held is not None:  # the fix is proven, but the team's own rule says a person decides
                     r["decision"] = "escalate"
@@ -327,18 +334,6 @@ def _restricted(restrictions, table, day, rec, before: pd.DataFrame, after: pd.D
         restrictions, table=table, day=day, detectors=rec.get("detectors") or [],
         rows_changed=abs(len(before) - len(after)) + repriced,
         amount_changed=float(after["amount"].sum()) - float(before["amount"].sum()))
-
-
-def _parse(s: str) -> F.Fix:
-    action, _, args = s.partition("(")
-    params = {}
-    for kv in filter(None, args.rstrip(")").split(", ")):
-        k, v = kv.split("=", 1)
-        try:
-            params[k] = float(v) if k in ("factor", "share") else (int(v) if k == "to" else v)
-        except ValueError:
-            params[k] = v
-    return F.make(action, **params)
 
 
 def write_outputs(res: PatrolResult, out: Path, title: str = "DataRanger patrol report", table: str = "transactions",
