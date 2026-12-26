@@ -518,12 +518,12 @@ The BigQuery target is experimental: so far it has only run against a stand-in c
 
 Run a patrol in CI, after a load or on a schedule. The action writes the result to the job summary, uploads the report, and fails the job when an incident needs a person.
 
-<img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/readme/code/c16.svg?v=10" alt="Terminal, yaml: - uses: akshaysharma1088/dataranger@v0.9.10">
+<img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/readme/code/c16.svg?v=11" alt="Terminal, yaml: - uses: akshaysharma1088/dataranger@v0.10.0">
 
 <details><summary>Copy as text</summary>
 
 ```yaml
-- uses: akshaysharma1088/dataranger@v0.9.10
+- uses: akshaysharma1088/dataranger@v0.10.0
   with:
     snowflake: "true"
     table: ANALYTICS.GOLD.PAYMENTS
@@ -544,12 +544,12 @@ Run a patrol in CI, after a load or on a schedule. The action writes the result 
 
 After `dbt build`, one line is enough when the mapping is in the model's `meta` block:
 
-<img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/readme/code/c17.svg?v=10" alt="Terminal, yaml: - uses: akshaysharma1088/dataranger@v0.9.10">
+<img src="https://raw.githubusercontent.com/akshaysharma1088/dataranger/main/docs/assets/readme/code/c17.svg?v=11" alt="Terminal, yaml: - uses: akshaysharma1088/dataranger@v0.10.0">
 
 <details><summary>Copy as text</summary>
 
 ```yaml
-- uses: akshaysharma1088/dataranger@v0.9.10
+- uses: akshaysharma1088/dataranger@v0.10.0
   with:
     dbt-model: fct_payments
 ```
@@ -630,7 +630,7 @@ docker run --rm -i ghcr.io/akshaysharma1088/dataranger:latest
 
 Runs DataRanger as the same MCP server over stdio, for hosts that run tools in a container rather
 than a local Python environment. Pin a version instead of `latest` with
-`ghcr.io/akshaysharma1088/dataranger:v0.9.10`, and so on for any tagged release.
+`ghcr.io/akshaysharma1088/dataranger:v0.10.0`, and so on for any tagged release.
 
 </details>
 

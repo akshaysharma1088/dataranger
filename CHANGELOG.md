@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 (2026-12-26)
+
+Two fixes to what the patrol reports and writes, plus new sources and outputs from outside contributors.
 
 - **The newest day is now reported when it never loaded.** The patrol looked only at days up to the last one with rows, so a failed load of the newest day ended in "Nothing needs a person" although its control totals were there. Once such a day is over, it now goes to a person as a missing day, or is still open within `--lateness-days`.
 - **A day that needs two repairs is now written with both.** When a day held rows sent again and a channel loaded in cents, the patrol proved both steps together but wrote only the first, so `fixed_version.csv` kept amounts 100 times too large under the decision `auto-fixed`. Other pairs of steps, and a segment name with a comma, stopped the patrol with an error. Each repaired day is now also checked against its control totals before it is written.
@@ -9,12 +11,14 @@
 - **Build control totals directly from MySQL or MariaDB with `totals --mysql --table TABLE --out PATH`** (#282). Reads from `DATARANGER_MYSQL_URL` (or `--mysql ENV_VAR`) in a `READ ONLY` session, pushes `--days` as `DATE '<cutoff>'`, matches column names case-insensitively, scrubs passwords from errors, and supports `--key`, `--extras` and `--distinct` matching `--facts-file`. See `docs/mysql.md`.
 - **Send patrol alerts to Telegram** (#288). Set `DATARANGER_TELEGRAM_CHAT_ID` and use the bot's `sendMessage` URL as the webhook. See [setup](docs/automation.md#telegram).
 - **Switch between light and dark themes in the dashboard sidebar** (#284). Adds an accessible keyboard-operable toggle that saves the choice in `localStorage` (wrapped in `try/catch` for restricted local files), follows the system preference when unset, and keeps printed output light.
-- Reject non-finite trailer amounts such as `NaN` and `Infinity` before writing control totals.
+- **Trailer amounts must be finite** (#296). A trailer amount of `NaN`, `Infinity` or an overflowing exponent is rejected with a clear error before any control total is written.
 - **Build control totals directly from SQLite with `totals --sqlite FILE --table TABLE --out PATH`** (#280). Reads strictly read-only via the existing `file:...?mode=ro` URI, pushes `--days` into the SQLite `SELECT`, and supports `--key`, `--extras` and `--distinct` matching the file source. See `docs/sqlite.md`.
 - **Write a JUnit XML report with `patrol --junit-out FILE`** (#286). The report holds one test case per incident, with a failure when an incident needs a person and a pass when it was fixed or checked and left alone. A clean patrol writes one passing case, and the exit code does not change. See the JUnit XML report section in `docs/automation.md`.
 - **Read Oracle directly with `patrol --oracle`.** Install with `pip install "dataranger[oracle]"` (python-oracledb Thin mode, no Oracle Client). The URL comes from `DATARANGER_ORACLE_URL`, and the three reads run in one read-only transaction. See `docs/oracle.md`.
 - **A short day is no longer passed because its control totals are short too.** A day flagged for a volume drop now goes to a person unless a reload brings the rows back. It used to read "no action needed" when the totals agreed with the short table. A real quiet day, such as a holiday, is now sent for review.
-- **Daily patrol as a Kestra flow** (#233, contributed by @Riya-311). `examples/kestra/flow.yaml` runs `dataranger==0.9.10` in Docker on a daily schedule and fails the flow run when an incident needs a person (exit code 2).
+- **Spanish quick start** (#289, contributed by @Arxiel). `docs/i18n/README.es.md` translates the README quick start, linked from the top of the README.
+- **MySQL and MariaDB live tests run in CI** (#298). The four live tests for each server now run against pinned service images on every pull request.
+- **Daily patrol as a Kestra flow** (#233, contributed by @Riya-311). `examples/kestra/flow.yaml` runs `dataranger==0.10.0` in Docker on a daily schedule and fails the flow run when an incident needs a person (exit code 2).
 
 ## 0.9.10 (2026-12-22)
 
