@@ -513,3 +513,54 @@ def test_totals_from_mysql_rejects_bad_arguments(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         main(["totals", "--mysql", "--table", "raw_transactions", "--out", str(tmp_path / "t.csv")])
     assert "no column 'amount' (--amount)" in str(exc.value)
+
+
+def test_totals_from_mysql_matches_file_with_decimal_amounts(tmp_path, monkeypatch):
+    from decimal import Decimal
+
+    from dataranger.cli import main
+
+    raw_dec = pd.DataFrame({
+        "txn_id": ["T1", "T2", "T3"],
+        "customer_id": ["C1", "C2", "C1"],
+        "txn_date": [date(2026, 12, 1), date(2026, 12, 1), date(2026, 12, 2)],
+        "channel": ["card", "wire", "card"],
+        "amount": [Decimal("12.50"), Decimal("25.00"), Decimal("7.25")],
+    })
+    raw_csv = tmp_path / "raw_dec.csv"
+    raw_dec.assign(amount=raw_dec["amount"].astype(float)).to_csv(raw_csv, index=False)
+
+    monkeypatch.setenv(my.URL_ENV, "mysql://ranger:secret@db.internal:3306/shop")
+    monkeypatch.setattr(my, "connect", lambda params: FakeConnection([raw_dec.head(0), raw_dec]))
+    out_mysql = tmp_path / "totals_mysql_dec.csv"
+    out_file = tmp_path / "totals_file_dec.csv"
+    common = ["--key", "txn_id", "--extras", "hash_total,min_max", "--distinct", "customer_id"]
+    assert main(["totals", "--mysql", "--table", "raw_transactions", *common, "--out", str(out_mysql)]) == 0
+    assert main(["totals", "--facts-file", str(raw_csv), *common, "--out", str(out_file)]) == 0
+    pd.testing.assert_frame_equal(pd.read_csv(out_mysql), pd.read_csv(out_file), check_dtype=False)
+
+
+@needs_driver
+@pytest.mark.parametrize("url", SERVERS)
+def test_totals_from_mysql_on_a_real_server_decimal_matches_file(url, tmp_path, monkeypatch):
+    from dataranger.cli import main
+
+    raw = pd.DataFrame({
+        "txn_id": ["T1", "T2", "T3"],
+        "customer_id": ["C1", "C2", "C1"],
+        "txn_date": [date(2026, 12, 1), date(2026, 12, 1), date(2026, 12, 2)],
+        "channel": ["card", "wire", "card"],
+        "amount": [12.50, 25.00, 7.25],
+    })
+    # _load maps float `amount` to decimal(18,2), so PyMySQL returns Decimal objects.
+    _load(url, {"cli_raw_totals": raw})
+    raw_csv = tmp_path / "raw.csv"
+    raw.to_csv(raw_csv, index=False)
+
+    monkeypatch.setenv(my.URL_ENV, url)
+    out_mysql = tmp_path / "totals_mysql.csv"
+    out_file = tmp_path / "totals_file.csv"
+    common = ["--key", "txn_id", "--extras", "hash_total,min_max", "--distinct", "customer_id"]
+    assert main(["totals", "--mysql", "--table", "cli_raw_totals", *common, "--out", str(out_mysql)]) == 0
+    assert main(["totals", "--facts-file", str(raw_csv), *common, "--out", str(out_file)]) == 0
+    pd.testing.assert_frame_equal(pd.read_csv(out_mysql), pd.read_csv(out_file), check_dtype=False)
