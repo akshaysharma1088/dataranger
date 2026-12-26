@@ -53,3 +53,55 @@ jobs:
       - run: pytest -q -rs tests/test_oracle_source.py
         env:
           DATARANGER_ORACLE_TEST_URL: oracle://ranger:ranger@127.0.0.1:1521/FREEPDB1
+  mysql:
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.4.13
+        env:
+          MYSQL_DATABASE: ranger
+          MYSQL_USER: ranger
+          MYSQL_PASSWORD: ranger
+          MYSQL_ROOT_PASSWORD: ranger
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -u root -pranger"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[test,mysql]"
+      - run: pytest -q -rs tests/test_mysql_source.py
+        env:
+          DATARANGER_MYSQL_TEST_URL: mysql://ranger:ranger@127.0.0.1:3306/ranger
+  mariadb:
+    runs-on: ubuntu-24.04
+    services:
+      mariadb:
+        image: mariadb:11.4.14
+        env:
+          MARIADB_DATABASE: ranger
+          MARIADB_USER: ranger
+          MARIADB_PASSWORD: ranger
+          MARIADB_ROOT_PASSWORD: ranger
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[test,mysql]"
+      - run: pytest -q -rs tests/test_mysql_source.py
+        env:
+          DATARANGER_MARIADB_TEST_URL: mysql://ranger:ranger@127.0.0.1:3306/ranger
