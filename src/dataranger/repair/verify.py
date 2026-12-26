@@ -109,6 +109,35 @@ def residual(part: pd.DataFrame, manifest: pd.DataFrame, d, granularity: str = "
     return float(max(gaps))
 
 
+def matches_to_the_cent(part: pd.DataFrame, manifest: pd.DataFrame, d) -> bool:
+    """True when the partition agrees with every one of its control totals: counts exactly, amounts to the cent.
+
+    Stricter than a small residual. Turning the sign of a small group moves a day by less than a stale total
+    may be off, so "close" cannot tell a turned sign from a real change; only an exact match can."""
+    m = manifest[manifest["txn_date"] == d]
+    if m.empty:
+        return False
+
+    def same(a, b) -> bool:  # False when either side is missing
+        return round(abs(float(a) - float(b)), 3) <= 0.005
+
+    tot = m[m["channel"] == "*"].iloc[0]
+    ok = len(part) == tot["n"] and same(part["amount"].sum(), tot["amount"])
+    for col in tot.index:
+        if pd.isna(tot[col]):
+            continue
+        if col in ("min_amount", "max_amount"):
+            ok = ok and same(getattr(part["amount"], col[:3])(), tot[col])
+        elif col.startswith("distinct_") and col[len("distinct_"):] in part.columns:
+            ok = ok and distinct_count(part, col[len("distinct_"):]) == tot[col]
+        elif col == "hash_total":
+            ok = ok and _hash_gap(part, tot) == 0.0
+    for _, r in m[(m["channel"] != "*") & ~m["channel"].astype(str).str.contains("/")].iterrows():
+        seg = part[part["channel"] == r["channel"]]
+        ok = ok and len(seg) == r["n"] and same(seg["amount"].sum(), r["amount"])
+    return bool(ok)
+
+
 COLS = ["txn_id", "customer_id", "channel", "category", "amount"]
 
 
