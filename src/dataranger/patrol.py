@@ -13,7 +13,7 @@ import json
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import duckdb
@@ -192,10 +192,21 @@ class PatrolResult:
     rows: int = 0
 
 
+def _days_never_loaded(man: pd.DataFrame, last_loaded: date, today: date) -> list[date]:
+    """Days after the last loaded one that the control totals say have rows.
+
+    Only a day that is over counts, by the date of the machine that runs the patrol (as for `--days`): today's
+    totals may be ahead of today's load. A day the totals do not mention, or give no rows, is not missing.
+    """
+    whole_day = man[man["channel"] == "*"]
+    has_rows = pd.to_numeric(whole_day["n"], errors="coerce") > 0
+    return sorted({d for d in whole_day.loc[has_rows, "txn_date"].dropna() if last_loaded < d < today})
+
+
 def patrol(facts: pd.DataFrame, refs: pd.DataFrame, manifest: pd.DataFrame, mapping: Mapping,
            lam: float = DEFAULT_LAMBDA, source_facts: pd.DataFrame | None = None, retention_days: int = 14,
            lateness_days: int = 0, detect_ties: bool = True, restrictions: list | None = None,
-           table: str | None = None, allowed_deletions: set | None = None) -> PatrolResult:
+           table: str | None = None, allowed_deletions: set | None = None, today: date | None = None) -> PatrolResult:
     """Detect, propose, verify and gate. `manifest` has columns date, segment ('*' for the total), n, amount.
 
     `lateness_days` (issue #85): a day that is short of its control totals stays "still open" -- neither
@@ -205,7 +216,8 @@ def patrol(facts: pd.DataFrame, refs: pd.DataFrame, manifest: pd.DataFrame, mapp
     `repair.gate.select`. `restrictions` (issue #125): a team's own rules for when a proven fix must still
     go to a person; they can only turn an automatic fix into an escalation. `table` is the table's name, for
     restrictions that name one. `allowed_deletions` (issue #260): the (transaction, row ID) pairs a fix may
-    remove; a proven fix that would remove any other input row goes to a person. Needs `mapping.row_id`."""
+    remove; a proven fix that would remove any other input row goes to a person. Needs `mapping.row_id`.
+    `today` is the date of the patrol (default: the machine's date); see `_days_never_loaded`."""
     if allowed_deletions is not None and not mapping.row_id:
         raise SystemExit("--allowed-deletions needs --row-id, so each input row can be told apart")
     mapping.validate_facts(facts)
@@ -215,6 +227,8 @@ def patrol(facts: pd.DataFrame, refs: pd.DataFrame, manifest: pd.DataFrame, mapp
     cust = refs.rename(columns={mapping.ref_key: "customer_id"})[["customer_id"]]
     man = mapping.totals_to_internal(manifest)
     days = sorted(pd.date_range(min(t["txn_date"]), max(t["txn_date"])).date)
+    today = today or date.today()
+    days += _days_never_loaded(man, days[-1], today)  # the newest days may have totals and no rows at all
     with_totals = set(man.loc[man["channel"] == "*", "txn_date"])
     no_total = [str(d) for d in days if d not in with_totals and (man["txn_date"] == d).any()]
     if no_total:  # every day's check starts from its '*' row; without it the check cannot run at all
@@ -229,7 +243,7 @@ def patrol(facts: pd.DataFrame, refs: pd.DataFrame, manifest: pd.DataFrame, mapp
                 warehouse={"transactions": t, "customers": cust}, issues=[], manifest=man)
     proposed: dict = {}  # the fixes behind the candidates' names, by (partition, name)
     recs = run(case, retention_days=retention_days if source_facts is not None else -10**6,
-              lateness_days=lateness_days, proposed=proposed)
+              lateness_days=lateness_days, proposed=proposed, last_full_day=today - timedelta(days=1))
     fixed = t.copy()
     if mapping.row_id:  # carried through the fixes, never seen by the detectors or the gate
         fixed[ROW_ID] = facts[mapping.row_id].reindex(t.index).to_numpy()

@@ -9,7 +9,7 @@ model. An LLM proposer plugs in at `propose` and is compared against this one.
 """
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
@@ -148,7 +148,8 @@ def _is_shortfall(part: pd.DataFrame, manifest: pd.DataFrame, d) -> bool:
 
 def run(case: Case, granularity: str = "channel", retention_days: int = 14, reconcile: bool = True,
         extra: dict[str, F.Fix | None] | None = None, check_invariants: bool = True,
-        lateness_days: int = 0, proposed: dict[tuple[str, str], F.Fix] | None = None) -> list[dict]:
+        lateness_days: int = 0, proposed: dict[tuple[str, str], F.Fix] | None = None,
+        last_full_day: date | None = None) -> list[dict]:
     """`extra` maps a partition to a fix from another proposer (an LLM); it is verified like the rest
     and marked with source 'llm'. A None value records that the proposer chose to escalate.
 
@@ -157,6 +158,9 @@ def run(case: Case, granularity: str = "channel", retention_days: int = 14, reco
     patrol (DataRanger has no load-time to measure from). A surplus of rows is still reported as
     an ordinary incident even inside the window; duplicates, orphan references and schema drift
     are unaffected.
+
+    `last_full_day`, given by a patrol, is the last day that is over. A day after the last one with rows
+    has no later data to measure from, so its window is measured from `last_full_day` instead.
 
     The records name each fix by its text. `proposed`, if given, is filled with the fixes themselves, by
     (partition, text), so a caller can apply exactly the one that was verified."""
@@ -185,12 +189,16 @@ def run(case: Case, granularity: str = "channel", retention_days: int = 14, reco
     for i in case.issues:
         if i.partition:
             issue_kinds.setdefault(i.partition, []).append(i.kind)
-    last = max(inst.days)
+    last = max(inst.days) if last_full_day is None else max(t["txn_date"])
     by_part: dict[str, list[Finding]] = {}
+    late_open: dict[str, float] = {}
     for f in findings:
         if f.partition is not None and f.detector != "null_spike":
+            d = pd.Timestamp(f.partition).date()
+            if last_full_day is not None and d > last and (last_full_day - d).days < lateness_days:
+                late_open[f.partition] = 1.0  # nothing of the day is there yet
+                continue
             by_part.setdefault(f.partition, []).append(f)
-    late_open: dict[str, float] = {}
     if reconcile:  # source-aware monitor: any partition that does not match its control totals
         for d, part in t.groupby("txn_date"):
             gap = residual(part, case.manifest, d, granularity)
@@ -207,7 +215,7 @@ def run(case: Case, granularity: str = "channel", retention_days: int = 14, reco
         d = pd.Timestamp(p).date()
         part = t[t["txn_date"] == d]
         truth = src_t[src_t["txn_date"] == d]
-        reload_ok = d >= last - timedelta(days=retention_days)
+        reload_ok = d >= max(inst.days) - timedelta(days=retention_days)  # days never loaded age in the source too
         cands, default = propose(fs, reload_ok, channels)
         src_of = {fx: "template" for fx in cands}
         llm_fix = (extra or {}).get(p)

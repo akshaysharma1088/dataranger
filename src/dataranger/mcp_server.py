@@ -46,7 +46,8 @@ Days = Annotated[int | None, Field(description=(
 LatenessDays = Annotated[int, Field(description=(
     "Give a day this many days of grace after it occurs before treating a shortfall against the control "
     "totals as broken, since it may still be waiting on late-arriving records (there is no load timestamp "
-    "to measure from, so the grace period counts back from the most recent day in the data, not from now). "
+    "to measure from, so the grace period counts back from the most recent day in the data, not from now; "
+    "a newer day that has control totals but no rows at all counts back from yesterday). "
     "A shortfall still inside the window is reported as 'still open' rather than 'escalate', and is neither "
     "auto-fixed nor escalated. 0 (the default) disables this and reports every shortfall immediately. A "
     "surplus of rows is always reported immediately, even inside the window."))]

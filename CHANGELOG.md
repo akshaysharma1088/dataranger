@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The newest day is now reported when it never loaded.** The patrol looked only at days up to the last one with rows, so a failed load of the newest day ended in "Nothing needs a person" although its control totals were there. Once such a day is over, it now goes to a person as a missing day, or is still open within `--lateness-days`.
 - **A day that needs two repairs is now written with both.** When a day held rows sent again and a channel loaded in cents, the patrol proved both steps together but wrote only the first, so `fixed_version.csv` kept amounts 100 times too large under the decision `auto-fixed`. Other pairs of steps, and a segment name with a comma, stopped the patrol with an error. Each repaired day is now also checked against its control totals before it is written.
 - **Patrol BigQuery without dbt** (#287). Use `patrol --bigquery` with Application Default Credentials and a per-query billing limit. See [BigQuery](docs/bigquery.md).
 - **Build control totals from Oracle** (#283). `dataranger totals --oracle --table TABLE --out PATH` reads the raw table in a read-only transaction and supports `--days`, `--key`, `--extras` and `--distinct`. See [Oracle integration](docs/oracle.md#build-control-totals).
