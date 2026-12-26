@@ -215,7 +215,7 @@ def run(case: Case, granularity: str = "channel", retention_days: int = 14, reco
         d = pd.Timestamp(p).date()
         part = t[t["txn_date"] == d]
         truth = src_t[src_t["txn_date"] == d]
-        reload_ok = d >= last - timedelta(days=retention_days)
+        reload_ok = d >= max(inst.days) - timedelta(days=retention_days)  # days never loaded age in the source too
         cands, default = propose(fs, reload_ok, channels)
         src_of = {fx: "template" for fx in cands}
         llm_fix = (extra or {}).get(p)

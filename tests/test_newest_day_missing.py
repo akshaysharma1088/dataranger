@@ -159,3 +159,10 @@ def test_source_rows_reload_the_day():
     assert [(r["partition"], r["decision"], r["applied"]) for r in res.incidents] == [
         (NEWEST.isoformat(), "auto-fixed", "reload()")]
     assert res.fixed_table[COLUMNS].to_numpy().tolist() == _facts().to_numpy().tolist()
+
+
+@pytest.mark.parametrize("missing", [DAYS[10:], DAYS[10:-1]], ids=["newest day missing", "newest day loaded"])
+def test_source_retention_counts_back_from_the_newest_day_of_the_patrol(missing):
+    """A long stall must not make old days reloadable: how far back the source reaches does not depend on it."""
+    got = _decisions(_facts(*missing), _totals(), _after(1), source_facts=_facts(), retention_days=2)
+    assert got == {d.isoformat(): "auto-fixed" if d >= date(2026, 10, 26) else "escalate" for d in missing}
