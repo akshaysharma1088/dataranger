@@ -18,7 +18,7 @@ tasks:
         commands:
           - |
             set -eu
-            python -m pip install --no-cache-dir dataranger==0.9.10 duckdb
+            python -m pip install --no-cache-dir dataranger==0.10.0 duckdb
             python examples/scheduled/make_demo_db.py /tmp/dataranger-demo.duckdb
             dataranger patrol \
               --db /tmp/dataranger-demo.duckdb \

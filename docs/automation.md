@@ -27,7 +27,7 @@ There is one test case per incident. An incident that needs a person is a failur
 Run a patrol in CI, after a load or on a schedule. The action writes the result to the job summary, uploads the report, and fails the job when an incident needs a person.
 
 ```yaml
-- uses: akshaysharma1088/dataranger@v0.9.10
+- uses: akshaysharma1088/dataranger@v0.10.0
   with:
     snowflake: "true"
     table: ANALYTICS.GOLD.PAYMENTS
@@ -47,7 +47,7 @@ Run a patrol in CI, after a load or on a schedule. The action writes the result 
 After `dbt build`, one line is enough when the mapping is in the model's `meta` block:
 
 ```yaml
-- uses: akshaysharma1088/dataranger@v0.9.10
+- uses: akshaysharma1088/dataranger@v0.10.0
   with:
     dbt-model: fct_payments
 ```
@@ -68,7 +68,7 @@ Use the [daily patrol asset example](https://github.com/akshaysharma1088/dataran
 
 ## Kestra
 
-See the [Kestra flow example](https://github.com/akshaysharma1088/dataranger/blob/main/examples/kestra/README.md) and its [flow.yaml](https://github.com/akshaysharma1088/dataranger/blob/main/examples/kestra/flow.yaml) for a daily scheduled patrol running `dataranger==0.9.10` in Docker with `--json --fail-on-escalate`. Exit code `2` fails the Kestra run when human review is needed.
+See the [Kestra flow example](https://github.com/akshaysharma1088/dataranger/blob/main/examples/kestra/README.md) and its [flow.yaml](https://github.com/akshaysharma1088/dataranger/blob/main/examples/kestra/flow.yaml) for a daily scheduled patrol running `dataranger==0.10.0` in Docker with `--json --fail-on-escalate`. Exit code `2` fails the Kestra run when human review is needed.
 
 ## Webhook notifications
 
