@@ -217,6 +217,29 @@ def test_the_gap_is_not_rounded_before_it_is_compared(tmp_path, first_sale, deci
         assert written == _amounts(bad)
 
 
+@pytest.mark.parametrize("scale, extra, decision", [
+    (10**9, 0.0, "auto-fixed"), (10**9, 0.004, "auto-fixed"), (10**9, 0.01, "escalate"),  # 950 billion
+    (4 * 10**9, 0.0, "auto-fixed"), (4 * 10**9, 0.01, "escalate"),                        # 3.8 trillion
+    (10**10, 0.0, "escalate"),                                                            # too large to tell a cent
+])
+def test_a_cent_is_not_lost_in_very_large_totals(tmp_path, scale, extra, decision):
+    day = [(k, a * scale) for k, a in SALES + REFUNDS]
+    bad = [("sale", day[0][1] + extra), *_turn(day, "refund")[1:]]
+    _, record, written = _case(tmp_path, day, bad, whole_day=True)
+    assert record["decision"] == decision
+    if decision == "escalate":
+        assert written == _amounts(bad)
+
+
+def test_a_cent_is_not_lost_while_adding_many_rows():
+    """Added one after the other, 0.1 a hundred thousand times next to 3 trillion is off by dollars."""
+    amounts = [3e12] + [0.1] * 100_000
+    part = pd.DataFrame([[i, 1, BAD, "sale", "all", a] for i, a in enumerate(amounts)], columns=COLUMNS)
+    totals = lambda amount: pd.DataFrame([{"txn_date": BAD, "channel": "*", "n": len(part), "amount": amount}])
+    assert matches_to_the_cent(part, totals(3_000_000_010_000.0), BAD)
+    assert not matches_to_the_cent(part, totals(3_000_000_010_000.01), BAD)
+
+
 def _in_eu(table):
     return table.assign(channel="EU/" + table["channel"])
 
