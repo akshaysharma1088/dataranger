@@ -1,4 +1,4 @@
-"""Read a patrol's own three tables straight from Oracle Database. Read-only: SELECT statements, nothing else.
+"""Read patrol inputs or build control totals from Oracle Database in a read-only transaction.
 
 Needs the Oracle driver: pip install "dataranger[oracle]" (python-oracledb in its Thin mode, so no Oracle
 Client libraries are needed; Thin mode talks to Oracle Database 12.1 and later). The session runs
@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import os
 import time
+from contextlib import contextmanager, suppress
+from datetime import date as _date
 from urllib.parse import unquote, urlsplit
 
+import duckdb
 import pandas as pd
 
 from . import sql
@@ -20,8 +23,7 @@ from .postgres import _secrets_of
 
 INSTALL = 'An Oracle source needs the Oracle driver: pip install "dataranger[oracle]"'
 
-# The URL of `patrol --oracle`. An environment variable, never a flag value, so a password cannot land in
-# shell history or a job log.
+# Both commands take an environment variable name to keep passwords out of shell history and job logs.
 URL_ENV = "DATARANGER_ORACLE_URL"
 
 EXAMPLE = "oracle://user:password@host:1521/service_name"
@@ -40,6 +42,8 @@ RETRY_SECONDS = 5
 def url_from_env(name: str | None = None) -> str:
     """The connection URL for an Oracle source, from the environment variable `name` (default URL_ENV)."""
     var = name or URL_ENV
+    if "://" in var:
+        raise ValueError("--oracle takes an environment variable name. Store the connection URL in that variable.")
     url = (os.environ.get(var) or "").strip()
     if not url:
         raise ValueError(f"no Oracle URL in {var}: set it to a URL such as {EXAMPLE}")
@@ -97,6 +101,19 @@ def _scrub(text: str, params: dict) -> str:
     return text
 
 
+@contextmanager
+def _closing(resource):
+    """Close a cursor or connection without masking the original server error if close also fails."""
+    try:
+        yield resource
+    except BaseException:
+        with suppress(Exception):
+            resource.close()
+        raise
+    else:
+        resource.close()
+
+
 def connect(params: dict):
     """Open a read-only transaction with python-oracledb. `params` is `{"url": ...}`, from the environment."""
     try:
@@ -106,13 +123,11 @@ def connect(params: dict):
     conn = driver.connect(**params_from_url(params["url"]))
     try:
         conn.module = "dataranger"  # shown in V$SESSION, so the connection is easy to spot
-        cur = conn.cursor()
-        try:
+        with _closing(conn.cursor()) as cur:
             cur.execute("set transaction read only")  # must be the transaction's first statement
-        finally:
-            cur.close()
     except Exception:
-        conn.close()
+        with suppress(Exception):
+            conn.close()
         raise
     return conn
 
@@ -133,8 +148,7 @@ def _keep_integers(frame: pd.DataFrame, rows: list) -> None:
 
 
 def _frame(conn, query: str) -> pd.DataFrame:
-    cur = conn.cursor()
-    try:
+    with _closing(conn.cursor()) as cur:
         cur.arraysize = 5000  # the default of 100 costs one round trip per hundred rows
         cur.execute(query)
         columns = [d[0] for d in cur.description]
@@ -147,8 +161,6 @@ def _frame(conn, query: str) -> pd.DataFrame:
             if getattr(d[1], "name", "") in ("DB_TYPE_CHAR", "DB_TYPE_NCHAR"):
                 frame[d[0]] = frame[d[0]].map(lambda v: v.rstrip(" ") if isinstance(v, str) else v)
         return frame
-    finally:
-        cur.close()
 
 
 def _first_line(e: Exception) -> str:
@@ -171,12 +183,11 @@ def run_queries(queries, params: dict, opener=None) -> tuple:
         except Exception as e:
             raise ValueError(_scrub(f"could not connect to Oracle: {_connect_error(e)}", params)) from None
         try:
-            return tuple(_frame(conn, q) for q in queries)
+            with _closing(conn):
+                return tuple(_frame(conn, q) for q in queries)
         except Exception as e:
             if "ORA-01466" not in str(e) or attempt == ATTEMPTS:
                 raise ValueError(_scrub(f"Oracle query failed: {_first_line(e)}", params)) from None
-        finally:
-            conn.close()
         time.sleep(RETRY_SECONDS)
 
 
@@ -190,3 +201,33 @@ def from_oracle(table: str, ref_table: str, manifest_table: str, mapping, days: 
     queries = sql.build_queries(table, ref_table, manifest_table, mapping, days, dialect="oracle")
     params = {"url": url or url_from_env(url_env)}
     return sql.normalize(*run_queries(queries, params, opener), mapping)
+
+
+def totals_from_oracle(table: str, date: str = "txn_date", segment: str = "channel",
+                       amount: str = "amount", key: str | None = None, min_max: bool = False,
+                       distinct: tuple[str, ...] | list[str] = (), days: int | None = None,
+                       today: _date | None = None, url: str | None = None,
+                       url_env: str | None = None, opener=None) -> pd.DataFrame:
+    """Read just the requested columns and days from Oracle, then compute the same totals as a file."""
+    from ..totals import control_totals
+
+    rel = sql.oracle_name(sql.relation(table, "source table"))
+    try:
+        since = sql.cutoff(days, today)
+    except OverflowError:
+        raise ValueError("--days is too large for the supported date range") from None
+    # A column may serve more than one role, e.g. --segment channel --distinct CHANNEL.
+    columns = {}
+    for name in [date, segment, amount] + ([key] if key else []) + list(distinct):
+        columns.setdefault(sql.column(name).lower(), name)
+    if key:
+        key = columns[key.lower()]
+    distinct = [columns[c.lower()] for c in distinct]
+    selected = ", ".join(sql.oracle_name(c) for c in columns.values())
+    where = f" where {sql.oracle_name(date)} >= DATE '{since.isoformat()}'" if since else ""
+    params = {"url": url or url_from_env(url_env)}
+    frame, = run_queries([f"select {selected} from {rel}{where}"], params, opener)
+    frame = sql._match_case(frame, list(columns.values()))
+    with duckdb.connect() as con:
+        con.register("dataranger_facts", frame)
+        return control_totals(con, "dataranger_facts", date, segment, amount, key, min_max, distinct)

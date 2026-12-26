@@ -77,3 +77,13 @@ dataranger totals --mysql --table raw_transactions --out control_totals.csv
 ```
 
 Supports `--date`, `--segment`, `--amount`, `--key`, `--extras`, `--distinct`, and `--days`. Use `--out PATH`; `--out-table` is only for `--db` (DuckDB). See [MySQL and MariaDB integration](mysql.md).
+
+## Control totals from Oracle
+
+Use the URL in `DATARANGER_ORACLE_URL` or name another environment variable with `--oracle ENV_VAR`.
+
+```bash
+dataranger totals --oracle --table sales.raw_transactions --out control_totals.csv
+```
+
+The command reads the table in a read-only transaction and writes a local file. Use `--days` to limit the rows fetched, `--date`, `--segment` and `--amount` to map columns, and `--key`, `--extras` and `--distinct` for additional measures. See [Oracle integration](oracle.md#build-control-totals).

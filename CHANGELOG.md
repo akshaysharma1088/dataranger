@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Build control totals from Oracle** (#283). `dataranger totals --oracle --table TABLE --out PATH` reads the raw table in a read-only transaction and supports `--days`, `--key`, `--extras` and `--distinct`. See [Oracle integration](docs/oracle.md#build-control-totals).
 - **Build control totals directly from MySQL or MariaDB with `totals --mysql --table TABLE --out PATH`** (#282). Reads from `DATARANGER_MYSQL_URL` (or `--mysql ENV_VAR`) in a `READ ONLY` session, pushes `--days` as `DATE '<cutoff>'`, matches column names case-insensitively, scrubs passwords from errors, and supports `--key`, `--extras` and `--distinct` matching `--facts-file`. See `docs/mysql.md`.
 - **Send patrol alerts to Telegram** (#288). Set `DATARANGER_TELEGRAM_CHAT_ID` and use the bot's `sendMessage` URL as the webhook. See [setup](docs/automation.md#telegram).
 - **Switch between light and dark themes in the dashboard sidebar** (#284). Adds an accessible keyboard-operable toggle that saves the choice in `localStorage` (wrapped in `try/catch` for restricted local files), follows the system preference when unset, and keeps printed output light.

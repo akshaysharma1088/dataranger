@@ -223,17 +223,19 @@ def build_parser() -> argparse.ArgumentParser:
     tsrc.add_argument("--sqlite", metavar="FILE", help="SQLite database file (read-only)")
     tsrc.add_argument("--mysql", nargs="?", const="", metavar="ENV_VAR",
                       help="read from MySQL or MariaDB using the URL in ENV_VAR (default: DATARANGER_MYSQL_URL)")
+    tsrc.add_argument("--oracle", nargs="?", const="", metavar="ENV_VAR",
+                      help="read from Oracle using the URL in ENV_VAR (default: DATARANGER_ORACLE_URL)")
     tsrc.add_argument("--snowflake", nargs="?", const="", metavar="CONNECTION",
                       help="read from Snowflake; optionally name a connection from ~/.snowflake/connections.toml, "
                            "otherwise SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER and friends are used")
-    tsrc.add_argument("--table", help="source table in the DuckDB, SQLite, MySQL or Snowflake database")
+    tsrc.add_argument("--table", help="source table in the DuckDB, SQLite, MySQL, Oracle or Snowflake database")
     tsrc.add_argument("--facts-file", help=f"source as {INPUT_FORMATS}")
     tsrc.add_argument("--sheet", help="worksheet to read from an .xlsx workbook (default: the first sheet)")
     tt.add_argument("--date", default="txn_date", help="partition date column (default: txn_date)")
     tt.add_argument("--segment", default="channel", help="segment column, such as channel (default: channel)")
     tt.add_argument("--amount", default="amount", help="amount column (default: amount)")
     tt.add_argument("--days", type=int, default=None,
-                    help="compute totals only for the last N days (for --snowflake, --sqlite or --mysql)")
+                    help="compute totals only for the last N days (for --snowflake, --sqlite, --mysql or --oracle)")
     tt.add_argument("--key", help="primary key column; adds a hash total to each day so errors that cancel in the "
                                   "sums are still caught (patrol picks it up from the totals)")
     tt.add_argument("--extras", metavar="LIST", help="more control measures on each whole-day row, comma-separated: "
@@ -333,12 +335,14 @@ def main(argv=None):
 
             from .totals import TrailerFormat, _parse_field_spec, compare_trailer_to_computed, \
                 control_totals_from_trailers, read_totals_file
-            if args.db or args.sqlite or args.mysql is not None or args.snowflake is not None or args.table or args.facts_file:
-                parser.error("totals: --from-trailer is its own source; don't also give --db/--table, --sqlite, --mysql, --snowflake or --facts-file")
+            if (args.db or args.sqlite or args.mysql is not None or args.oracle is not None
+                    or args.snowflake is not None or args.table or args.facts_file):
+                parser.error("totals: --from-trailer is its own source; don't also give --db/--table, "
+                             "--sqlite, --mysql, --oracle, --snowflake or --facts-file")
             if args.extras or args.distinct:
                 parser.error("totals: --extras and --distinct are for totals built from a table or file, not --from-trailer")
             if args.days is not None:
-                parser.error("totals: --days is only supported with --snowflake, --sqlite or --mysql")
+                parser.error("totals: --days is only supported with --snowflake, --sqlite, --mysql or --oracle")
             if args.trailer_date and args.trailer_date_pattern:
                 parser.error("totals: give --trailer-date or --trailer-date-pattern, not both")
             if not args.trailer_date and not args.trailer_date_pattern:
@@ -388,29 +392,32 @@ def main(argv=None):
         sources = [name for name, on in (("--db", bool(args.db)),
                                          ("--sqlite", bool(args.sqlite)),
                                          ("--mysql", args.mysql is not None),
+                                         ("--oracle", args.oracle is not None),
                                          ("--snowflake", args.snowflake is not None),
                                          ("--facts-file", bool(args.facts_file))) if on]
         if len(sources) != 1:
-            parser.error("totals: give --db with --table, or --facts-file, or --sqlite with --table, or --mysql with --table, or --snowflake with --table, or --from-trailer")
-        if (args.db or args.sqlite or args.mysql is not None or args.snowflake is not None) and not args.table:
-            flag = "--db" if args.db else "--sqlite" if args.sqlite else "--mysql" if args.mysql is not None else "--snowflake"
-            parser.error(f"totals: {flag} needs --table")
-        if args.table and not (args.db or args.sqlite or args.mysql is not None or args.snowflake is not None):
-            parser.error("totals: --table needs --db, --sqlite, --mysql or --snowflake; for a file use --facts-file")
+            parser.error("totals: give --db with --table, or --facts-file, or --sqlite with --table, "
+                         "or --mysql with --table, or --oracle with --table, or --snowflake with --table, or --from-trailer")
+        source = sources[0]
+        if source != "--facts-file" and not args.table:
+            parser.error(f"totals: {source} needs --table")
+        if args.table and source == "--facts-file":
+            parser.error("totals: --table needs --db, --sqlite, --mysql, --oracle or --snowflake; for a file use --facts-file")
         if bool(args.out) == bool(args.out_table):
             parser.error("totals: give --out PATH or --out-table NAME")
         if args.out_table and not args.db:
-            parser.error("totals: --out-table writes to the --db database; with --facts-file, --sqlite, --mysql or --snowflake use --out")
+            parser.error(f"totals: --out-table writes to the --db database; with {source} use --out")
         if args.snowflake is not None and (args.key or extras or args.distinct):
             parser.error("totals: --key, --extras and --distinct are not yet supported with --snowflake")
-        if args.days is not None and args.snowflake is None and not args.sqlite and args.mysql is None:
-            parser.error("totals: --days is only supported with --snowflake, --sqlite or --mysql")
+        if args.days is not None and source in ("--db", "--facts-file"):
+            parser.error("totals: --days is only supported with --snowflake, --sqlite, --mysql or --oracle")
         try:
             if args.out:
                 check_output_path(args.out)
                 if args.facts_file and Path(args.out).resolve() == Path(args.facts_file).resolve():
                     parser.error("totals: --out is the --facts-file; write the totals to another file")
-            totals = build(db=args.db, sqlite=args.sqlite, mysql=args.mysql, table=args.table, facts_file=args.facts_file,
+            totals = build(db=args.db, sqlite=args.sqlite, mysql=args.mysql, oracle=args.oracle,
+                           table=args.table, facts_file=args.facts_file,
                            date=args.date, segment=args.segment, amount=args.amount, key=args.key,
                            min_max="min_max" in extras, distinct=args.distinct, sheet=args.sheet,
                            snowflake=args.snowflake, days=args.days)
