@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A day that needs two repairs is now written with both.** When a day held rows sent again and a channel loaded in cents, the patrol proved both steps together but wrote only the first, so `fixed_version.csv` kept amounts 100 times too large under the decision `auto-fixed`. Other pairs of steps, and a segment name with a comma, stopped the patrol with an error. Each repaired day is now also checked against its control totals before it is written.
 - **Patrol BigQuery without dbt** (#287). Use `patrol --bigquery` with Application Default Credentials and a per-query billing limit. See [BigQuery](docs/bigquery.md).
 - **Build control totals from Oracle** (#283). `dataranger totals --oracle --table TABLE --out PATH` reads the raw table in a read-only transaction and supports `--days`, `--key`, `--extras` and `--distinct`. See [Oracle integration](docs/oracle.md#build-control-totals).
 - **Build control totals directly from MySQL or MariaDB with `totals --mysql --table TABLE --out PATH`** (#282). Reads from `DATARANGER_MYSQL_URL` (or `--mysql ENV_VAR`) in a `READ ONLY` session, pushes `--days` as `DATE '<cutoff>'`, matches column names case-insensitively, scrubs passwords from errors, and supports `--key`, `--extras` and `--distinct` matching `--facts-file`. See `docs/mysql.md`.
