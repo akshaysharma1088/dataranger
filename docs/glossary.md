@@ -56,7 +56,7 @@ See [Exit codes and report files](reference.md#report-files).
 
 ### Lateness window
 
-The number of days during which a day that is short of the source's *[control totals](#control-totals)* is treated as still filling in, rather than as broken. You set it with `--lateness-days`. It counts back from the most recent day in the data, not from today's date, because DataRanger has no load time to go by. A day inside the window is reported as `still open` and checked again on the next patrol. Too many rows is always reported at once, inside the window or not.
+The number of days during which a day that is short of the source's *[control totals](#control-totals)* is treated as still filling in, rather than as broken. You set it with `--lateness-days`. It counts back from the most recent day in the data, not from today's date, because DataRanger has no load time to go by. A newer day that has control totals but no rows at all counts back from yesterday instead. A day inside the window is reported as `still open` and checked again on the next patrol. Too many rows is always reported at once, inside the window or not.
 
 For example, with `--lateness-days 2`, if the latest `txn_date` in the demo table is a Friday, a Thursday that is missing a few `card` payments is still open, while a Monday that is short is reported as an incident.
 
