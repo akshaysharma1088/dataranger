@@ -287,7 +287,7 @@ def control_totals(con: duckdb.DuckDBPyConnection, relation: str, date: str, seg
     if star:
         raise ValueError(f"{star} row(s) have {segment} {TOTAL!r}, which the control totals use for the whole day")
     # Doubles are added with compensation: rounding over many rows can be off by more than a cent, and `patrol`
-    # compares these totals with an exact sum. An infinite amount stays infinite, which fsum would turn into NaN.
+    # compares these totals with an exact sum. In older DuckDB versions fsum turns an infinite amount into NaN.
     kind = con.execute(f"describe select {a} from {relation}").fetchone()[1]
     added = f"case when isfinite(sum({a})) then fsum({a}) else sum({a}) end" if kind in FLOATS else f"sum({a})"
     out = con.execute(f"""
