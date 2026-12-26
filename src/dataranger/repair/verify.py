@@ -119,7 +119,9 @@ def matches_to_the_cent(part: pd.DataFrame, manifest: pd.DataFrame, d) -> bool:
         return False
 
     def same(a, b) -> bool:  # False when either side is missing
-        return round(abs(float(a) - float(b)), 3) <= 0.005
+        a, b = float(a), float(b)
+        # the extra room only absorbs float noise at exactly half a cent
+        return abs(a - b) <= 0.005 + 1e-14 * max(abs(a), abs(b), 1.0)
 
     tot = m[m["channel"] == "*"].iloc[0]
     ok = len(part) == tot["n"] and same(part["amount"].sum(), tot["amount"])
@@ -132,9 +134,14 @@ def matches_to_the_cent(part: pd.DataFrame, manifest: pd.DataFrame, d) -> bool:
             ok = ok and distinct_count(part, col[len("distinct_"):]) == tot[col]
         elif col == "hash_total":
             ok = ok and _hash_gap(part, tot) == 0.0
-    for _, r in m[(m["channel"] != "*") & ~m["channel"].astype(str).str.contains("/")].iterrows():
-        seg = part[part["channel"] == r["channel"]]
-        ok = ok and len(seg) == r["n"] and same(seg["amount"].sum(), r["amount"])
+    names = part["channel"].astype(str)
+    pairs = names + "/" + part["category"].astype(str)
+    for _, r in m[m["channel"] != "*"].iterrows():
+        # "a/b" can be a channel of that name or category b of channel a. It has to match every reading the rows
+        # allow; when they allow none, the only total that can match is an empty one.
+        name = str(r["channel"])
+        readings = [part[on] for on in (names == name, pairs == name) if on.any()] or [part.iloc[:0]]
+        ok = ok and all(len(seg) == r["n"] and same(seg["amount"].sum(), r["amount"]) for seg in readings)
     return bool(ok)
 
 

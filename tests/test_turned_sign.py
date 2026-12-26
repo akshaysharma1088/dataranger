@@ -205,6 +205,40 @@ def test_amounts_finer_than_a_cent_match_totals_in_cents(tmp_path):
     assert record["decision"] == "auto-fixed"
 
 
+@pytest.mark.parametrize("first_sale, decision", [
+    (400.004, "auto-fixed"), (400.005, "auto-fixed"), (400.0051, "escalate"), (400.0054, "escalate"),
+])
+def test_the_gap_is_not_rounded_before_it_is_compared(tmp_path, first_sale, decision):
+    day = SALES + REFUNDS
+    bad = [("sale", first_sale), *_turn(day, "refund")[1:]]
+    _, record, written = _case(tmp_path, day, bad, whole_day=True)
+    assert record["decision"] == decision
+    if decision == "escalate":
+        assert written == _amounts(bad)
+
+
+def _in_eu(table):
+    return table.assign(channel="EU/" + table["channel"])
+
+
+def test_channel_names_with_a_slash_are_compared_with_their_totals(tmp_path):
+    """Refunds are really positive today and one sale is 100.00 too high. Turning the refunds would make the day
+    add up to 950.00, but not the two channels."""
+    real = _turn(SALES + REFUNDS, "refund")
+    source = _in_eu(_table(SALES + REFUNDS, bad=[("sale", 300.0), *real[1:]]))
+    code, record, written = _run(tmp_path, source, _in_eu(_table(SALES + REFUNDS, bad=real)))
+    assert (code, record["decision"]) == (2, "escalate")
+    assert written == _amounts(real)
+
+
+def test_turned_refunds_in_a_channel_with_a_slash_are_corrected(tmp_path):
+    day = SALES + REFUNDS
+    source, loaded = _in_eu(_table(day)), _in_eu(_table(day, bad=_turn(day, "refund")))
+    code, record, written = _run(tmp_path, source, loaded)
+    assert (code, record["applied"]) == (0, "flip_sign(channel=EU/refund)")
+    assert written == _amounts(day)
+
+
 def test_a_real_reversal_is_not_turned_back_by_a_stale_total(tmp_path):
     """Refunds of 10.00 really came back, and the published total is 12.00 too low. Turning them again would bring
     the day closer to the total (8.00 instead of 12.00 off, both inside the threshold) and make it wrong."""
@@ -291,6 +325,22 @@ def test_every_total_the_source_publishes_must_match(measure, value):
     else:
         whole[measure] = value
     assert not matches_to_the_cent(part, pd.DataFrame([whole, sale]), BAD)
+
+
+@pytest.mark.parametrize("rows, names, proven", [
+    ([("web", "sale", 60.0), ("web", "refund", -30.0)], {"web/sale": (1, 60.0), "web/refund": (1, -30.0)}, True),
+    ([("web", "sale", 60.0), ("web", "refund", -30.0)], {"web/refund": (1, 30.0)}, False),    # channel and category
+    ([("web/refund", "all", -30.0)], {"web/refund": (1, -30.0)}, True),                       # one channel's name
+    ([("web/refund", "all", -30.0)], {"web/refund": (2, -30.0)}, False),
+    ([("web", "refund", -30.0), ("web/refund", "all", -5.0)], {"web/refund": (1, -5.0)}, False),  # could be either
+    ([("web", "sale", 60.0)], {"web/refund": (1, 0.0)}, False),                               # nothing it could mean
+    ([("web", "sale", 60.0)], {"web/refund": (0, 0.0)}, True),                                # nothing, as published
+])
+def test_a_total_with_a_slash_in_its_name_is_never_skipped(rows, names, proven):
+    part = pd.DataFrame([[i, i, BAD, *r] for i, r in enumerate(rows)], columns=COLUMNS)
+    whole = {"txn_date": BAD, "channel": "*", "n": len(part), "amount": part["amount"].sum()}
+    totals = [{"txn_date": BAD, "channel": c, "n": n, "amount": a} for c, (n, a) in names.items()]
+    assert matches_to_the_cent(part, pd.DataFrame([whole, *totals]), BAD) is proven
 
 
 def test_the_correction_can_be_replayed_on_a_snowflake_clone():
