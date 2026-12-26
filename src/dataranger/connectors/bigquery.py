@@ -1,15 +1,16 @@
-"""Read the tables behind a dbt BigQuery target. Read-only: three SELECT statements, nothing else.
+"""Read BigQuery directly or through a dbt target. Read-only: three SELECT statements, nothing else.
 
 Needs the BigQuery client: pip install "dataranger[bigquery]"
 The jobs are labelled application=dataranger, so they are easy to find in the project's job history.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pandas as pd
 
-INSTALL = 'The dbt BigQuery target needs the BigQuery client: pip install "dataranger[bigquery]"'
+INSTALL = 'Reading BigQuery needs the BigQuery client: pip install "dataranger[bigquery]"'
 METHODS = ("oauth", "service-account", "service-account-json")
 
 
@@ -70,8 +71,21 @@ def _frame(client, query: str, maximum_bytes_billed: int | None = None) -> pd.Da
     except ImportError:  # a test's stand-in client
         pass
     rows = client.query(query, job_config=job_config).result()
-    columns = [field.name for field in rows.schema]
-    return pd.DataFrame([tuple(row.values()) for row in rows], columns=columns)
+    # Infer by column. With a NULL, ordinary float inference can round distinct
+    # transaction IDs above 2**53 to the same value before a later cast.
+    fields = rows.schema
+    columns = [[] for _ in fields]
+    for row in rows:
+        for column, value in zip(columns, row.values(), strict=True):
+            column.append(value)
+    data = {}
+    for i, field in enumerate(fields):
+        scalar = getattr(field, "mode", None) != "REPEATED"
+        if scalar and getattr(field, "field_type", None) in ("INT64", "INTEGER"):
+            data[i] = pd.array(columns[i], dtype="Int64")
+        else:
+            data[i] = columns[i]
+    return pd.DataFrame(data).set_axis([field.name for field in fields], axis=1)
 
 
 def run_queries(queries, params: dict, opener=None) -> tuple:
@@ -94,3 +108,24 @@ def run_queries(queries, params: dict, opener=None) -> tuple:
 
 def _first_line(e: Exception) -> str:
     return (str(e).strip().splitlines() or [type(e).__name__])[0]
+
+
+def _table(name: str) -> str:
+    """Quote a dataset.table or project.dataset.table, allowing hyphens in project IDs."""
+    if not re.fullmatch(r"(?:[A-Za-z0-9_-]+\.)?[A-Za-z0-9_]+\.[A-Za-z0-9_]+", name):
+        raise ValueError(f"invalid BigQuery table {name!r}: use dataset.table or project.dataset.table")
+    return f"`{name}`"
+
+
+def from_bigquery(table: str, ref_table: str, manifest_table: str, mapping, days: int | None = None,
+                  maximum_bytes_billed: int | None = None) -> tuple:
+    """Run a direct patrol with Application Default Credentials and a per-job billing limit."""
+    from . import sql
+
+    cap = 10**9 if maximum_bytes_billed is None else maximum_bytes_billed
+    if cap <= 0:
+        raise ValueError("--maximum-bytes-billed must be a positive number of bytes")
+    queries = sql.build_queries(_table(table), _table(ref_table), _table(manifest_table),
+                                mapping, days=days, dialect="bigquery")
+    frames = run_queries(queries, params={"maximum_bytes_billed": cap})
+    return sql.normalize(*frames, mapping)

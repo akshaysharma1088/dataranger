@@ -468,6 +468,8 @@ dataranger patrol --sqlite shop.db --table transactions --ref-table customers \
 <details>
 <summary><b>dbt</b> &nbsp;·&nbsp; patrol the table behind a model</summary>
 
+To read BigQuery tables without a dbt project, see [direct BigQuery patrols](docs/bigquery.md).
+
 Patrol the table behind a dbt model. DataRanger reads dbt's `target/manifest.json` to find the table and `profiles.yml` to connect (DuckDB, Snowflake and Postgres targets, and BigQuery as experimental), then queries the warehouse itself; it does not run dbt.
 
 Keep the column mapping with the model:

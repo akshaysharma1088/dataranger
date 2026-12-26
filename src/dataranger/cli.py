@@ -147,6 +147,10 @@ def build_parser() -> argparse.ArgumentParser:
     src.add_argument("--mysql", nargs="?", const="", metavar="ENV_VAR",
                      help="read from MySQL or MariaDB; the URL comes from DATARANGER_MYSQL_URL, or from the "
                           "environment variable named here, and is never a flag value")
+    src.add_argument("--bigquery", action="store_true",
+                     help="read BigQuery tables using Application Default Credentials")
+    src.add_argument("--maximum-bytes-billed", type=int, metavar="BYTES",
+                     help="billing limit per --bigquery query (default: 1,000,000,000 bytes)")
     src.add_argument("--oracle", nargs="?", const="", metavar="ENV_VAR",
                      help="read from Oracle; the URL comes from DATARANGER_ORACLE_URL, or from the "
                           "environment variable named here, and is never a flag value")
@@ -465,13 +469,16 @@ def main(argv=None):
                                         ("--snowflake", args.snowflake is not None),
                                         ("--postgres", args.postgres is not None),
                                         ("--mysql", args.mysql is not None),
+                                        ("--bigquery", args.bigquery),
                                         ("--oracle", args.oracle is not None),
                                         ("--dbt-model", bool(args.dbt_model)),
                                         ("--facts-file/--ref-file/--manifest-file", any(file_given))) if on]
         if len(chosen) > 1:
             parser.error(f"patrol: use one source, not both: {' and '.join(chosen)}")
+        if args.maximum_bytes_billed is not None and not args.bigquery:
+            parser.error("patrol: --maximum-bytes-billed requires --bigquery")
         if not chosen:
-            parser.error("patrol: give --db, --sqlite, --snowflake, --postgres, --mysql or --oracle with "
+            parser.error("patrol: give --db, --sqlite, --snowflake, --postgres, --mysql, --bigquery or --oracle with "
                          "--table/--ref-table/--manifest-table, "
                          "or --facts-file/--ref-file/--manifest-file, or --dbt-model")
         given = {"key": args.key, "reference": args.reference, "date": args.date, "segment": args.segment,
@@ -522,10 +529,10 @@ def main(argv=None):
                     except ValueError:
                         meta_report = None
             elif (args.snowflake is not None or args.db or args.sqlite or args.postgres is not None or args.mysql is not None
-                  or args.oracle is not None):
+                  or args.oracle is not None or args.bigquery):
                 source = ("--db" if args.db else "--sqlite" if args.sqlite else "--postgres" if args.postgres is not None
                           else "--mysql" if args.mysql is not None else "--oracle" if args.oracle is not None
-                          else "--snowflake")
+                          else "--bigquery" if args.bigquery else "--snowflake")
                 missing = [n for n, v in zip(("--table", "--ref-table", "--manifest-table"), table_given) if not v]
                 if missing:
                     parser.error(f"patrol: missing {', '.join(missing)} for the {source} source")
@@ -538,6 +545,10 @@ def main(argv=None):
                     from .connectors.sqlite import from_sqlite
                     facts, refs, man = from_sqlite(args.sqlite, args.table, args.ref_table, args.manifest_table,
                                                    mp, days=args.days)
+                elif args.bigquery:
+                    from .connectors.bigquery import from_bigquery
+                    facts, refs, man = from_bigquery(args.table, args.ref_table, args.manifest_table, mp,
+                                                     days=args.days, maximum_bytes_billed=args.maximum_bytes_billed)
                 elif args.postgres is not None:
                     from .connectors.postgres import from_postgres
                     facts, refs, man = from_postgres(args.table, args.ref_table, args.manifest_table, mp,
@@ -554,9 +565,9 @@ def main(argv=None):
                     from .connectors.snowflake import from_snowflake
                     facts, refs, man = from_snowflake(args.table, args.ref_table, args.manifest_table, mp,
                                                       days=args.days, connection=args.snowflake or None)
-                # no metadata reader for SQLite, Postgres, MySQL or Oracle: the check is skipped, and the docs say so
+                # no metadata reader for SQLite, Postgres, MySQL, BigQuery or Oracle: the check is skipped, and the docs say so
                 if (not args.skip_metadata_check and args.postgres is None and args.mysql is None and args.oracle is None
-                        and args.sqlite is None):
+                        and args.sqlite is None and not args.bigquery):
                     from . import metadata as metamod
                     try:
                         tables = [t for t in (args.table, args.ref_table) if t]
