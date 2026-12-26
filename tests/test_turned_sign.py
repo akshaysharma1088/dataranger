@@ -240,6 +240,25 @@ def test_a_cent_is_not_lost_while_adding_many_rows():
     assert not matches_to_the_cent(part, totals(3_000_000_010_000.01), BAD)
 
 
+# 3 trillion, 35 sales of a cent and two refunds. Added one after the other, the sales and the day drift by most of a cent.
+LONG_DAY = [("sale", 3e12), *[("sale", 0.01)] * 35, ("refund", -120e9), ("refund", -80e9)]
+
+
+@pytest.mark.parametrize("whole_day", [False, True])
+def test_totals_of_many_rows_prove_a_turned_sign(tmp_path, whole_day):
+    _, record, written = _case(tmp_path, LONG_DAY, _turn(LONG_DAY, "refund"), whole_day=whole_day)
+    assert (record["decision"], record["applied"]) == ("auto-fixed", "flip_sign(channel=refund)")
+    assert [float(a) for a in written] == [a for _, a in LONG_DAY]
+
+
+@pytest.mark.parametrize("whole_day", [False, True])
+def test_totals_of_many_rows_do_not_hide_a_missing_cent(tmp_path, whole_day):
+    bad = [("sale", 3e12 - 0.01), *_turn(LONG_DAY, "refund")[1:]]
+    _, record, written = _case(tmp_path, LONG_DAY, bad, whole_day=whole_day)
+    assert record["decision"] == "escalate"
+    assert [float(a) for a in written] == [a for _, a in bad]
+
+
 def _in_eu(table):
     return table.assign(channel="EU/" + table["channel"])
 
