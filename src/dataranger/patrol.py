@@ -210,16 +210,25 @@ def _days_never_loaded(man: pd.DataFrame, last_loaded: date, today: date) -> lis
 
 
 def _several_currencies(facts: pd.DataFrame) -> bool:
-    """True when a currency column holds more than one value, a blank included. Known by its name only."""
-    return any(_CURRENCY_NAME.search(str(name)) and not pd.api.types.is_numeric_dtype(values)
-               and values.nunique(dropna=False) > 1 for name, values in facts.items())
+    """True when a currency column holds more than one value, a blank included. Known by its name only.
+
+    A nested value (an object or a list in JSON) cannot be told apart, so it counts as several."""
+    for name, values in facts.items():
+        if not _CURRENCY_NAME.search(str(name)) or pd.api.types.is_numeric_dtype(values):
+            continue
+        try:
+            if values.nunique(dropna=False) > 1:
+                return True
+        except TypeError:  # unhashable: a dict, a list or an array
+            return True
+    return False
 
 
 def _left_alone_gaps(recs: list[dict], t: pd.DataFrame, man: pd.DataFrame, facts: pd.DataFrame) -> list[dict]:
     """What each day that was left alone still differs from its whole-day control total, in rows and amount.
 
     Loaded minus source, so a negative figure is short of the source. Days that match are not listed. The amount is
-    None when it is not known: the control total is blank, or the table adds up several currencies. This only
+    None when it is not known: the control total is blank, or the table may add up several currencies. This only
     reports: it runs after every decision is made and changes none."""
     out = []
     mixed = _several_currencies(facts)

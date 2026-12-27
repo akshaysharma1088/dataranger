@@ -33,7 +33,7 @@ def left_alone_lines(res) -> list[str]:
     unknown = sum(g["amount"] is None for g in gaps)
     if unknown:
         lines.append(f"The difference in amount is unknown for {unknown} day{'s' if unknown != 1 else ''} left alone: "
-                     "the control total is blank, or the table holds more than one currency.")
+                     "the control total is blank, or the table may hold more than one currency.")
     return lines
 
 

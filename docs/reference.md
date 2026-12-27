@@ -64,7 +64,7 @@ A day within the [certified threshold](glossary.md#certified-threshold) is left 
 
 - Days that are short and days that are over are never set off against each other: each direction has its own line. A day with fewer rows but a higher amount appears in both.
 - `--json` lists each such day under `left_alone_gaps`, with `partition`, `rows` and `amount` as loaded minus source, so a negative number is short. The key is absent when every day left alone matches.
-- The amount is unknown (`null`) when the day's control total is blank, or when the table holds more than one currency. A currency is recognised by a text column named like `currency`, `order_currency` or `ccy`. Warehouse sources read only the mapped columns, so there it must be the segment or category.
+- The amount is unknown (`null`) when the day's control total is blank, or when the table may hold more than one currency. A currency is recognised by a text column named like `currency`, `order_currency` or `ccy`; nested values in it, such as `{"code": "EUR"}` in JSONL, are not compared, so the amount is unknown. Warehouse sources read only the mapped columns, so there it must be the segment or category.
 - The figures compare whole-day totals. Rows that only moved from one segment to another do not show.
 
 This changes no decision and no exit code, and `--quiet` still prints nothing when no incident needs a person.

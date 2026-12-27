@@ -14,7 +14,7 @@ from dataranger.summary import markdown
 DAYS = [date(2026, 10, 1) + timedelta(days=i) for i in range(8)]
 A, B, C = DAYS[3], DAYS[4], DAYS[5]
 UNKNOWN = ("The difference in amount is unknown for 1 day left alone: "
-           "the control total is blank, or the table holds more than one currency.")
+           "the control total is blank, or the table may hold more than one currency.")
 
 
 def _table():
@@ -172,6 +172,32 @@ def test_a_gap_in_mixed_money_alone_is_still_mentioned(run):
     source = _table()
     source["currency"] = source["channel"].map({"card": "EUR", "web": "USD"})
     assert _lines(run(_set_amount(source, A, 300.0), source=source)[1]) == [UNKNOWN]
+
+
+@pytest.mark.parametrize("nested", [lambda code: {"code": code}, lambda code: [code]], ids=["object", "list"])
+def test_a_nested_currency_in_jsonl_leaves_the_amount_unknown(tmp_path, capsys, nested):
+    source = _table()
+    source["txn_date"] = source["txn_date"].astype(str)
+    source["currency"] = source["channel"].map({"card": "EUR", "web": "USD"}).map(nested)
+    short = source.drop([*source.index[(source["txn_date"] == str(A)) & (source["channel"] == "card")][:8],
+                         *source.index[(source["txn_date"] == str(A)) & (source["channel"] == "web")][:2]])
+    totals, refs = str(tmp_path / "totals.csv"), str(tmp_path / "refs.csv")
+    pd.DataFrame({"customer_id": range(1, 1100)}).to_csv(refs, index=False)
+    for name, table in (("source", source), ("short", short)):
+        table.to_json(tmp_path / f"{name}.jsonl", orient="records", lines=True)
+    assert main(["totals", "--facts-file", str(tmp_path / "source.jsonl"), "--out", totals]) == 0
+
+    def patrol_json(name):
+        capsys.readouterr()
+        out = tmp_path / f"report-{name}"
+        assert main(["patrol", "--facts-file", str(tmp_path / f"{name}.jsonl"), "--ref-file", refs, "--manifest-file",
+                     totals, "--out", str(out), "--fail-on-escalate", "--json"]) == 0
+        assert (out / "dashboard.html").is_file()
+        return json.loads(capsys.readouterr().out)
+
+    clean = patrol_json("source")
+    assert clean["incidents"] == 0 and "left_alone_gaps" not in clean
+    assert patrol_json("short")["left_alone_gaps"] == [{"partition": A.isoformat(), "rows": -10, "amount": None}]
 
 
 @pytest.mark.parametrize("name, value", [("currency", "EUR"), ("amount_in_currency", None)])
