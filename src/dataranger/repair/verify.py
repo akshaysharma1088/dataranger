@@ -74,12 +74,17 @@ def _rows_of(part: pd.DataFrame, segment: str) -> pd.DataFrame:
     return part[names == segment] if "/" not in segment else part[names + "/" + part["category"].astype(str) == segment]
 
 
+def _had_amounts(tot: pd.Series) -> bool:
+    """True when the day's published smallest or largest amount shows that the source held at least one amount."""
+    return any(col in tot.index and pd.notna(tot[col]) for col in ("min_amount", "max_amount"))
+
+
 def unusable_totals(part: pd.DataFrame, manifest: pd.DataFrame, d, granularity: str = "channel") -> list[str]:
     """The control totals of day `d` that cannot prove anything because they are blank or infinite, in words.
 
     A blank total still agrees with nothing at all: SQL adds up no amounts to NULL, so a blank amount is right when
-    none of its rows holds an amount, and a blank count when there are no rows. An optional measure may be blank
-    (then it is not published for that day), but not infinite."""
+    none of its rows holds an amount (and the day has no published smallest or largest one), and a blank count when
+    there are no rows. An optional measure may be blank (then it is not published for that day), but not infinite."""
     out = []
     for _, tot in manifest[manifest["txn_date"] == d].iterrows():
         segment = str(tot["channel"])
@@ -90,7 +95,7 @@ def unusable_totals(part: pd.DataFrame, manifest: pd.DataFrame, d, granularity: 
             if math.isfinite(tot[col]):
                 continue
             rows = _rows_of(part, segment)
-            if pd.isna(tot[col]) and not (len(rows) if col == "n" else rows["amount"].notna().any()):
+            if pd.isna(tot[col]) and not (len(rows) if col == "n" else rows["amount"].notna().any() or _had_amounts(tot)):
                 continue
             out.append(f"the {what} for {where} is {'blank or not a number' if pd.isna(tot[col]) else 'infinite'}")
         if segment == "*":
@@ -122,11 +127,13 @@ def residual(part: pd.DataFrame, manifest: pd.DataFrame, d, granularity: str = "
     gaps.append(abs(part["amount"].sum() - tot["amount"]) / max(abs(tot["amount"]), 1.0))
     if "hash_total" in tot.index and pd.notna(tot["hash_total"]):
         gaps.append(_hash_gap(part, tot))
-    if part["amount"].notna().any():  # without any amount there is no smallest or largest one to compare
+    if part["amount"].notna().any():
         if "min_amount" in tot.index and pd.notna(tot["min_amount"]):
             gaps.append(abs(part["amount"].min() - tot["min_amount"]) / max(abs(tot["min_amount"]), 1.0))
         if "max_amount" in tot.index and pd.notna(tot["max_amount"]):
             gaps.append(abs(part["amount"].max() - tot["max_amount"]) / max(abs(tot["max_amount"]), 1.0))
+    elif _had_amounts(tot):  # every amount was lost, also when a sale and its refund add up to nothing
+        gaps.append(1.0)
     for col in tot.index:
         if col.startswith("distinct_") and pd.notna(tot[col]):
             key_col = col[len("distinct_"):]

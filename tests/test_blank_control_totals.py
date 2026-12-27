@@ -166,6 +166,25 @@ def test_an_infinite_row_count_of_a_day_that_never_loaded_does_not_stop_the_patr
     assert res.incidents[0]["context"]["source_rows"] is None
 
 
+SALE_AND_REFUND = {"card": [50.0, -50.0, NAN, NAN], "web": []}  # they add up to 0.00
+
+
+@pytest.mark.parametrize("blank", [(), ("card",), ("*",), ("*", "card")])
+def test_lost_amounts_that_add_up_to_nothing_go_to_a_person(tmp_path, blank):
+    code, records, _ = _run(tmp_path, _rows(BAD, card=[NAN] * 4, web=[]), _set("amount", None, *blank) if blank else None,
+                            totals_args=("--extras", "min_max"), **SALE_AND_REFUND)
+    assert code == 2 and [(r["partition"], r["decision"]) for r in records] == [(BAD.isoformat(), "escalate")]
+    assert "applied" not in records[0]
+    if "*" in blank:
+        assert "the amount for the whole day is blank" in records[0]["held_for"]
+    else:
+        assert records[0]["chosen"]["residual"] == 1.0
+
+
+def test_a_sale_and_refund_that_add_up_to_nothing_stay_quiet_when_loaded(tmp_path):
+    assert _run(tmp_path, totals_args=("--extras", "min_max"), **SALE_AND_REFUND)[:2] == (0, [])
+
+
 # --- What must stay as it was ------------------------------------------------------------------------------------
 
 def test_a_clean_table_with_full_totals_raises_nothing(tmp_path):
@@ -177,11 +196,20 @@ def test_doubled_amounts_with_full_totals_keep_their_gap(tmp_path):
     assert code == 2 and records[0]["chosen"]["residual"] == 1.0 and "held_for" not in records[0]  # 120 of 120
 
 
-@pytest.mark.parametrize("total, gap", [(120.0, 1.0), (0.5, 0.5)])
-def test_a_day_that_lost_all_its_amounts_keeps_its_gap(total, gap):
-    """It has no smallest or largest amount to hold against the published ones; its amount gap says enough."""
+@pytest.mark.parametrize("total", [120.0, 0.5, 0.001, 0.0])
+@pytest.mark.parametrize("published", [("min_amount",), ("max_amount",), ("min_amount", "max_amount")])
+def test_a_day_that_lost_all_its_amounts_has_a_full_gap(total, published):
+    """A published smallest or largest amount shows that there were amounts, whatever they add up to."""
     part = pd.DataFrame(_rows(BAD), columns=COLUMNS).assign(category="all", amount=NAN)
-    row = {"txn_date": BAD, "channel": "*", "n": 6, "amount": total, "min_amount": 5.0, "max_amount": 40.0}
+    row = {"txn_date": BAD, "channel": "*", "n": 6, "amount": total, "min_amount": NAN, "max_amount": NAN}
+    row.update(dict.fromkeys(published, 40.0))
+    assert residual(part, pd.DataFrame([row]), BAD) == 1.0
+
+
+@pytest.mark.parametrize("total, gap", [(120.0, 1.0), (0.5, 0.5), (0.0, 0.0)])
+def test_without_a_smallest_or_largest_amount_the_sum_decides(total, gap):
+    part = pd.DataFrame(_rows(BAD), columns=COLUMNS).assign(category="all", amount=NAN)
+    row = {"txn_date": BAD, "channel": "*", "n": 6, "amount": total, "min_amount": NAN, "max_amount": NAN}
     assert residual(part, pd.DataFrame([row]), BAD) == gap
 
 
