@@ -24,6 +24,50 @@ def empty_amounts(r: dict) -> str | None:
     return f"{n:,} of {rows:,} row{'s' if rows != 1 else ''} {'have' if n != 1 else 'has'} no amount" if n else None
 
 
+def residual_value(r: dict) -> float | None:
+    """Finite residual of an incident's chosen candidate, or None when unknown."""
+    chosen = r.get("chosen") or {}
+    val = chosen.get("residual")
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return None
+    f = float(val)
+    return f if math.isfinite(f) else None
+
+
+def check_first_order(incidents: list[dict]) -> dict[int, int]:
+    """Map incident index -> 1-based rank for incidents that need a person.
+
+    Unknown residuals (None, NaN, inf, or no chosen candidate) rank ahead of every
+    finite value; finite residuals sort largest first; ties break by partition date,
+    oldest first (whole-table incidents ahead of dated ones when both are unknown).
+    The dashboard mirrors this order in `report.py`.
+    """
+    ranked = []
+    for idx, r in enumerate(incidents):
+        if r.get("decision") != "escalate":
+            continue
+        gap = residual_value(r)
+        key = (0 if gap is None else 1, -(gap if gap is not None else 0.0), str(r.get("partition") or ""), idx)
+        ranked.append((key, idx))
+    ranked.sort()
+    return {idx: rank for rank, (_, idx) in enumerate(ranked, start=1)}
+
+
+def check_first_line(incidents: list[dict]) -> str | None:
+    """One-line summary naming the first escalated incident to open, or None when none escalated."""
+    ranks = check_first_order(incidents)
+    if not ranks:
+        return None
+    first_idx = min(ranks, key=ranks.get)
+    r = incidents[first_idx]
+    label = "whole table" if r.get("table_level") else r.get("partition")
+    gap = residual_value(r)
+    if gap is None:
+        return f"Check first: {label}, gap unknown"
+    pct = f"{gap * 100:.3f}%" if 0 < gap < 0.001 else f"{gap * 100:.1f}%"
+    return f"Check first: {label}, {pct} off the source"
+
+
 def left_alone_lines(res) -> list[str]:
     """How far the days that were left alone still are from the source, in words; nothing when they all match.
 
@@ -113,8 +157,12 @@ def markdown(res, table: str, report: str | None = None, limit: int = 20) -> str
     left_alone = left_alone_lines(res)
     if left_alone:
         lines += ["", " ".join(left_alone)]
-    escalated = [r for r in res.incidents if r["decision"] == "escalate"]
+    ranks = check_first_order(res.incidents)
+    escalated = [res.incidents[idx] for idx, _ in sorted(ranks.items(), key=lambda kv: kv[1])]
     if escalated:
+        first_line = check_first_line(res.incidents)
+        if first_line:
+            lines += ["", first_line]
         with_runbooks = any("runbooks" in r for r in escalated)  # the patrol ran with --runbooks
         head = "| Partition | Problems | Best-supported fix |" + (" Runbook |" if with_runbooks else "")
         lines += ["", "### Needs a person", "", head, "|---|---|---|" + ("---|" if with_runbooks else "")]

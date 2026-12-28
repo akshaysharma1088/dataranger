@@ -75,12 +75,14 @@ h1{font-size:30px;line-height:1.1;margin:0;font-weight:600}.sub{color:var(--ridg
 .state{font-size:12.5px;color:var(--ridge)}.empty{padding:22px 16px;color:var(--ridge)}
 .detail{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px;min-width:0}
 .detail-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.detail-title{display:flex;align-items:center;gap:8px}.detail-title .rank{margin-right:0}
 .detail-head .btn{padding:5px 10px;font-size:14px}
 .detail h2{font-size:24px;margin:0;font-weight:600}.verdict{margin:6px 0 16px;font-size:15.5px;max-width:70ch}
 .badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:13px;font-weight:600;margin-right:6px}
 .badge.escalate{background:var(--blaze-soft);color:#7a5600}.badge.fixed{background:var(--moss);color:var(--canopy)}.badge.benign{background:var(--fog);color:var(--ridge)}
 .badge.open{background:var(--fog);color:var(--ridge);border:1px dashed var(--ridge)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .badge.escalate{color:var(--blaze)}}:root[data-theme="dark"] .badge.escalate{color:var(--blaze)}
+.rank{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:4px;background:var(--blaze-soft);color:#7a5600;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;vertical-align:1px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .badge.escalate,:root:not([data-theme="light"]) .rank{color:var(--blaze)}}:root[data-theme="dark"] .badge.escalate,:root[data-theme="dark"] .rank{color:var(--blaze)}
 h3{font-size:16px;margin:18px 0 8px;font-weight:600}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:13px}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px 18px;font-size:14px}
@@ -115,7 +117,7 @@ h3{font-size:16px;margin:18px 0 8px;font-weight:600}
 body{background:#fff;font-size:11pt}.app{display:block;min-height:0}.side,.toast,.actions,.tabs{display:none}.search-wrap{display:none}main{padding:0}.work{display:block}
 .trail,.summary,.gatebox,.item,.detail,.facts,.cands tr{break-inside:avoid;page-break-inside:avoid}.detail{margin-top:16px}
 .copy-link,.shortcuts{display:none}
-.mark,.stop b,.legend i,.badge,.gap i,.chip{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.mark,.stop b,.legend i,.badge,.rank,.gap i,.chip{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 main a[href]:not([href^="#"])::after{content:" (" attr(href) ")";font-size:.85em;word-break:break-all}}
 """
 
@@ -148,10 +150,21 @@ function emptyAmounts(r){const ctx=r.context||{}, a=(ctx.alerts||[]).find(x=>x.r
  return `${num(n)} of ${num(ctx.rows)} row${ctx.rows===1?'':'s'} ${n===1?'has':'have'} no amount`}
 const alertName = (r,a)=>{const e=a==='reconcile_gap'?emptyAmounts(r):'';return (ALERT[a]||a)+(e?`: ${e}`:'')};
 const inc = D.incidents.map((r,i)=>({...r,i,k:KIND[r.decision]||'escalate',state:null}));
+// Mirror check_first_order in summary.py: unknown residual first, then largest finite gap, ties oldest date first.
+const gapVal = r=>{const c=r.chosen;return c&&typeof c.residual==='number'&&isFinite(c.residual)?c.residual:null};
+const escalatedRanked = inc.filter(r=>r.k==='escalate').slice().sort((a,b)=>{
+ const ga=gapVal(a), gb=gapVal(b);
+ if(ga===null&&gb!==null)return -1;
+ if(ga!==null&&gb===null)return 1;
+ if(ga!==null&&gb!==null&&ga!==gb)return gb-ga;
+ const pa=String(a.partition||''), pb=String(b.partition||'');
+ return pa<pb?-1:pa>pb?1:a.i-b.i;
+});
+escalatedRanked.forEach((r,idx)=>{r.checkFirst=idx+1});
 // The embedded notebook preview has no report address to share.
 const shareable = ['file:','http:','https:'].includes(window.location.protocol);
 const lam = D.meta.lambda;
-let tab='escalate', sel=(inc.find(r=>r.k==='escalate'&&r.chosen&&isFinite(r.chosen.residual))||inc.find(r=>r.k==='escalate')||inc[0]||{}).i;
+let tab='escalate', sel=(escalatedRanked[0]||inc[0]||{}).i;
 
 function summary(){const n=k=>inc.filter(r=>r.k===k).length;
  document.getElementById('summary').innerHTML=`<span class="count c-esc">${n('escalate')}</span> incidents need you. <span class="count c-fix">${n('fixed')}</span> were fixed and proven against the source. <span class="count c-ok">${n('benign')}</span> were checked and left alone.`;
@@ -184,13 +197,15 @@ function csvCell(value){
 }
 function downloadCsv(rows){
  const names={escalate:'needs-you',fixed:'fixed',benign:'left-alone',open:'waiting',all:'all'};
+ const withCheckFirst=inc.some(r=>r.checkFirst);
  const withRunbooks=inc.some(r=>'runbooks' in r);
  const withDetails=inc.some(emptyAmounts);
- const lines=['partition,problems,decision,action,tier,residual'+(withRunbooks?',runbook':'')+(withDetails?',details':'')];
+ const lines=['partition,problems,decision,action,tier,residual'+(withCheckFirst?',check_first':'')+(withRunbooks?',runbook':'')+(withDetails?',details':'')];
  for(const r of rows){
   const c=r.chosen||{};
   const fields=[r.table_level?'(whole table)':r.partition,(r.detectors||[]).join('; '),
                 r.decision,c.action,c.tier,Number.isFinite(c.residual)?c.residual:''];
+  if(withCheckFirst)fields.push(r.checkFirst||'');
   if(withRunbooks){ // Match the first hit in incidents.csv, even when other hits are shown.
    const hit=r.runbooks?.[0];
    fields.push(hit?[hit.file,hit.heading&&`"${hit.heading}"`,hit.page&&`page ${hit.page}`].filter(Boolean).join(', '):'');
@@ -207,11 +222,12 @@ function downloadCsv(rows){
 }
 function list(){const ul=document.getElementById('list');const q=(document.getElementById('search')?.value||'').trim().toLowerCase();
  const rows=inc.filter(r=>(tab==='all'||r.k===tab)&&matches(r,q));
+ if(tab==='escalate')rows.sort((a,b)=>a.checkFirst-b.checkFirst);
  const download=document.getElementById('download');
  download.disabled=!rows.length;
  download.onclick=()=>downloadCsv(rows);
  ul.innerHTML=rows.length?rows.map(r=>`<li><button class="item" data-i="${r.i}" aria-current="${r.i===sel}"><span class="mark ${r.k}"></span>
-  <span><span class="d">${fmtDate(r.partition)}</span><span class="a">${(r.detectors||['schema_contract']).map(a=>alertName(r,a)).slice(0,2).join(', ')}</span></span>
+  <span><span class="d">${r.checkFirst?`<span class="rank" title="Check-first order by gap to source">#${r.checkFirst}</span>`:''}${fmtDate(r.partition)}</span><span class="a">${(r.detectors||['schema_contract']).map(a=>alertName(r,a)).slice(0,2).join(', ')}</span></span>
   <span class="state">${r.state||''}</span></button></li>`).join(''):`<li class="empty">${q?'No incidents match.':(tab==='escalate'?'Nothing needs you. The patrol handled every incident on its own or found nothing wrong.':'No incidents here.')}</li>`;
  ul.querySelectorAll('.item').forEach(b=>b.onclick=e=>{
   select(+b.dataset.i);
@@ -261,7 +277,7 @@ function detail(){const r=inc.find(x=>x.i===sel);const el=document.getElementByI
  const rbs=(r.runbooks||[]).length?`<h3>From your runbooks</h3>`+r.runbooks.map(h=>`<div class="rb"><h4>${esc(h.heading||h.file)}</h4>
   <p class="src">${esc(h.file)}${h.page?', page '+h.page:''}</p><p>${esc(h.text)}</p></div>`).join('')+`<p class="note">Shown as written in your documents. A runbook can suggest a fix; only the source totals can approve one.</p>`
   :(r.runbooks?`<h3>From your runbooks</h3><p class="note">No section in the runbooks folder matched this incident.</p>`:'');
- el.innerHTML=`<div class="detail-head"><h2>${fmtDate(r.partition)}</h2>
+ el.innerHTML=`<div class="detail-head"><div class="detail-title">${r.checkFirst?`<span class="rank" title="Check-first order by gap to source">#${r.checkFirst}</span>`:''}<h2>${fmtDate(r.partition)}</h2></div>
   ${shareable?'<button class="btn copy-link" type="button">Copy link</button>':''}</div>
   <p class="verdict"><span class="badge ${r.k}">${LABEL[r.k]}</span>${why(r)}</p>
   <h3>What fired</h3><div class="chips">${alerts}</div>${facts?'<h3>The partition</h3>'+facts:''}
