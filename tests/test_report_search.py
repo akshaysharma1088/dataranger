@@ -344,19 +344,19 @@ Promise.all(files.map(async ([name, blob]) => [name, await blob.text()]))
 """, incidents=incidents)
     needs, fixed, filtered = json.loads(output)
     assert [needs[0], fixed[0], filtered[0]] == ["incidents-needs-you.csv", "incidents-fixed.csv", "incidents-all.csv"]
-    header = ["partition", "problems", "decision", "action", "tier", "residual"]
+    header = ["partition", "problems", "decision", "action", "tier", "residual", "check_first"]
     if with_runbooks:
         header.append("runbook")
     no_hit = [""] if with_runbooks else []
     first_hit = ['ops.pdf, "Totals", page 3'] if with_runbooks else []
     assert list(csv.reader(io.StringIO(needs[1], newline=""))) == [
         header,
-        ["2026-11-23", "'=1; duplicate_keys", "escalate", "", "", "", *no_hit],
-        ["2026-11-25", "'+2", "escalate", "'-3", "'@four", "", *no_hit],
+        ["2026-11-23", "'=1; duplicate_keys", "escalate", "", "", "", "1", *no_hit],
+        ["2026-11-25", "'+2", "escalate", "'-3", "'@four", "", "2", *no_hit],
     ]
     assert filtered[1] == fixed[1]
     assert list(csv.reader(io.StringIO(fixed[1], newline=""))) == [
-        header, ["2026-10-28", "scale_shift; reconcile_gap", "auto-fixed", awkward, "auto", "0", *first_hit],
+        header, ["2026-10-28", "scale_shift; reconcile_gap", "auto-fixed", awkward, "auto", "0", "", *first_hit],
     ]
 
 

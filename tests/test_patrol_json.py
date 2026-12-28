@@ -35,6 +35,18 @@ def test_json_summary_matches_written_audit(patrol_args, tmp_path, capsys,
     audit = [json.loads(line) for line in (out / "audit.jsonl").read_text().splitlines()]
     left_alone = {r["partition"] for r in audit if r["decision"] == "no action needed"}
     assert {g["partition"] for g in summary.pop("left_alone_gaps", [])} <= left_alone
+    ranked = sorted(
+        (r for r in audit if r["decision"] == "escalate"),
+        key=lambda r: r["check_first"],
+    )
+    assert summary.pop("check_first") == [
+        {
+            "rank": r["check_first"],
+            "partition": "(whole table)" if r.get("table_level") else r.get("partition"),
+            "residual": (r.get("chosen") or {}).get("residual"),
+        }
+        for r in ranked
+    ]
     assert summary == {
         "incidents": len(audit),
         "auto_fixed": sum(r["decision"] == "auto-fixed" for r in audit),
