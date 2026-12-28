@@ -169,15 +169,20 @@ def _look_alikes(part: pd.DataFrame, manifest: pd.DataFrame, d) -> int:
 
     Rows of one customer, category and channel cannot be told apart without their amounts. They may still be rows
     that were sent again: then the day has more rows than the source, in total or in a channel. So this is 0 unless
-    the control totals show that, true copies aside, there is no row too many."""
+    the control totals show that, true copies aside, there is no row too many. Totals by channel that do not name
+    the channel of a look-alike show nothing about it."""
     copies = part.duplicated(subset=["customer_id", "amount", "category", "channel"])
     empty = part["amount"].isna()
     totals = manifest[manifest["txn_date"] == d]
     if not (copies & empty).any() or totals.empty:
         return 0
+    alike = part[copies & empty].reset_index(drop=True)
+    segments = [s for s in totals["channel"].astype(str) if s != "*"]
+    if segments and len(set().union(*(_rows_of(alike, s).index for s in segments))) < len(alike):
+        return 0
     rest = part[empty | ~copies]
     if all(len(_rows_of(rest, str(tot["channel"]))) <= tot["n"] for _, tot in totals.iterrows()):  # a blank n is no proof
-        return int((copies & empty).sum())
+        return len(alike)
     return 0
 
 

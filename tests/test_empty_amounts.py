@@ -263,6 +263,27 @@ def test_a_copy_in_one_channel_is_not_hidden_by_a_missing_row_in_another():
     assert _alerts(record)["duplicate_rows"] == {"extra_rows": 1}
 
 
+@pytest.mark.parametrize("channel,blanks,extra", [
+    ("mobile", [0], 1), (None, [0], 1),
+    ("mobile", [0, 1, 2, 3], 3)])  # two look-alikes on the web as well, which the source does name
+def test_copies_in_a_channel_the_source_does_not_have_are_not_hidden(channel, blanks, extra):
+    day = _blank(_day(BAD), *blanks)
+    loaded = day[:-2] + [[f"new-{i}", "c0", BAD, channel, np.nan] for i in range(2)]  # 16 rows again, store is 2 short
+
+    (record,) = _patrol(loaded, bad_source=day).incidents
+
+    assert record["decision"] == "escalate"
+    assert _alerts(record) == {"duplicate_rows": {"extra_rows": extra},
+                               "reconcile_gap": {"rows_without_amount": len(blanks) + 2}}
+    assert record["context"]["duplicate_business_rows"] == extra
+
+
+def test_totals_for_the_whole_day_only_still_tell_look_alikes_from_copies():
+    totals = _totals()
+    (record,) = _patrol(_blank(_day(BAD), 0, 1, 2, 3), totals=totals[totals["channel"] == "*"]).incidents
+    assert _alerts(record) == {"reconcile_gap": {"rows_without_amount": 4}}
+
+
 def test_a_day_without_control_totals_keeps_the_alert():
     totals = _totals()
     (record,) = _patrol(_blank(_day(BAD), 0, 1, 2, 3), totals=totals[totals["order_date"] != BAD]).incidents
