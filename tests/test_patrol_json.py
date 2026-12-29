@@ -33,6 +33,8 @@ def test_json_summary_matches_written_audit(patrol_args, tmp_path, capsys,
     assert captured.err == ""
     out = tmp_path / "report with spaces"
     audit = [json.loads(line) for line in (out / "audit.jsonl").read_text().splitlines()]
+    from dataranger.summary import residual_value
+
     left_alone = {r["partition"] for r in audit if r["decision"] == "no action needed"}
     assert {g["partition"] for g in summary.pop("left_alone_gaps", [])} <= left_alone
     ranked = sorted(
@@ -43,7 +45,7 @@ def test_json_summary_matches_written_audit(patrol_args, tmp_path, capsys,
         {
             "rank": r["check_first"],
             "partition": "(whole table)" if r.get("table_level") else r.get("partition"),
-            "residual": (r.get("chosen") or {}).get("residual"),
+            "residual": residual_value(r),
         }
         for r in ranked
     ]
