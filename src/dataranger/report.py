@@ -150,8 +150,16 @@ function emptyAmounts(r){const ctx=r.context||{}, a=(ctx.alerts||[]).find(x=>x.r
  return `${num(n)} of ${num(ctx.rows)} row${ctx.rows===1?'':'s'} ${n===1?'has':'have'} no amount`}
 const alertName = (r,a)=>{const e=a==='reconcile_gap'?emptyAmounts(r):'';return (ALERT[a]||a)+(e?`: ${e}`:'')};
 const inc = D.incidents.map((r,i)=>({...r,i,k:KIND[r.decision]||'escalate',state:null}));
-// Mirror check_first_order in summary.py: unknown residual first, then largest finite gap, ties oldest date first.
-const gapVal = r=>{const c=r.chosen;return c&&typeof c.residual==='number'&&isFinite(c.residual)?c.residual:null};
+// Mirror check_first_gap/check_first_order in summary.py: prefer the `none` candidate
+// (gap as loaded) when finite, else the chosen candidate's residual; unknown first,
+// then largest finite gap, ties oldest date first.
+const finiteNum = v=>typeof v==='number'&&isFinite(v)?v:null;
+const gapVal = r=>{
+ const noneCand=(r.candidates||[]).find(c=>c&&c.action==='none');
+ const loaded=noneCand?finiteNum(noneCand.residual):null;
+ if(loaded!==null)return loaded;
+ return r.chosen?finiteNum(r.chosen.residual):null;
+};
 const escalatedRanked = inc.filter(r=>r.k==='escalate').slice().sort((a,b)=>{
  const ga=gapVal(a), gb=gapVal(b);
  if(ga===null&&gb!==null)return -1;
