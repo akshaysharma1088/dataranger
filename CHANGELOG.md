@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A key stored as a number in one row and as text in another no longer stops the patrol.** SQLite lets one column hold both, and a table with `224` and `'224'` in its key column ended in a Python error with no report. Such a column is now compared as text, as it already was for a CSV file or a workbook, so the two are one key and a repeated row is found and removed as usual. The patrol says so in a one-line note. Text that only looks like the key, such as `'0224'`, is still a different key and the day goes to a person. The same applies to the column that points to the reference table.
+
 - **Refunds that arrive without their minus sign are now named and can be corrected.** When a segment or category that is nearly always negative (or positive) turns on one day, the patrol reports `sign_shift` and tries `flip_sign` on that group, alone and together with its other repairs. It is applied only when every control total then matches to the cent; two groups that explain the gap equally well go to a person with both shown. Before, a turned segment was reported as `scale_shift`, and with whole-day totals only, small refunds could be divided by 100 and written as `auto-fixed`. See [Refunds that arrive with the wrong sign](docs/guide.md#refunds-that-arrive-with-the-wrong-sign).
 
 - **`totals` adds amounts stored as doubles without losing a cent** (#308). Rounding over many rows next to a very large amount could move a published total by most of a cent, so a day that was a cent short could match it. Totals of a DuckDB table or a file are now added with compensation. Decimal and whole-number columns were already exact.

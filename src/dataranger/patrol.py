@@ -196,6 +196,36 @@ class PatrolResult:
     lam: float = DEFAULT_LAMBDA
     rows: int = 0
     left_alone_gaps: list[dict] = field(default_factory=list)  # see `_left_alone_gaps`
+    notes: list[str] = field(default_factory=list)  # things about the input worth telling the person once
+
+
+def _mixes_text(column: pd.Series) -> bool:
+    """True when a column holds text next to values of another type, such as 224 and '224'.
+
+    SQLite and spreadsheets allow one column to hold both. pandas keeps them as they came, so the two are
+    not equal and cannot be put in order together."""
+    if column.dtype != object:
+        return False
+    kinds = {type(v) for v in column if not (v is None or (isinstance(v, float) and pd.isna(v)))}
+    return str in kinds and len(kinds) > 1
+
+
+def _key_text(v):
+    """One key as text, so that 224, 224.0 and '224' are the same key. A missing key stays missing."""
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return v
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
+def _same_key_type(columns: list[pd.Series]) -> tuple[list[pd.Series], bool]:
+    """Columns that are matched against each other, all as text when any of them mixes text with another type.
+
+    Files read through DuckDB already compare such a column as text. A column of one type is left untouched."""
+    if not any(_mixes_text(c) for c in columns):
+        return columns, False
+    return [c.map(_key_text).astype(object) for c in columns], True
 
 
 def _days_never_loaded(man: pd.DataFrame, last_loaded: date, today: date) -> list[date]:
@@ -282,6 +312,18 @@ def patrol(facts: pd.DataFrame, refs: pd.DataFrame, manifest: pd.DataFrame, mapp
             f"with segment '*' (the whole day) next to its per-segment rows."
         )
     src = mapping.to_internal(source_facts) if source_facts is not None else t.iloc[:0]
+    notes = []
+    (t_key, src_key), key_as_text = _same_key_type([t["txn_id"], src["txn_id"]])
+    if key_as_text:  # 224 and '224' are one key, as they are for a CSV file or a workbook
+        t, src = t.assign(txn_id=t_key), src.assign(txn_id=src_key)
+        notes.append(f"the key column {mapping.key!r} holds both numbers and text, so its values are compared "
+                     f"as text: 224 and '224' are the same key")
+    (t_ref, src_ref, cust_ref), ref_as_text = _same_key_type([t["customer_id"], src["customer_id"], cust["customer_id"]])
+    if ref_as_text:
+        t, src = t.assign(customer_id=t_ref), src.assign(customer_id=src_ref)
+        cust = cust.assign(customer_id=cust_ref)
+        notes.append(f"the reference column {mapping.reference!r} or the reference table's {mapping.ref_key!r} holds "
+                     f"both numbers and text, so their values are compared as text")
     inst = Instance(seed=0, size="user", days=days, customers=cust, source_txn=src)
     case = Case(instance=inst, source={"transactions": src, "customers": cust},
                 warehouse={"transactions": t, "customers": cust}, issues=[], manifest=man)
@@ -350,7 +392,7 @@ def patrol(facts: pd.DataFrame, refs: pd.DataFrame, manifest: pd.DataFrame, mapp
     order = ["txn_date", "txn_id"] + ([ROW_ID] if ROW_ID in fixed.columns else [])
     return PatrolResult(recs, mapping.to_user(fixed.sort_values(order, ignore_index=True)),
                         days=[d.isoformat() for d in days], lam=lam, rows=len(t),
-                        left_alone_gaps=_left_alone_gaps(recs, t, man, facts))
+                        left_alone_gaps=_left_alone_gaps(recs, t, man, facts), notes=notes)
 
 
 def _finite_or_none(o):

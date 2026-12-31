@@ -24,6 +24,8 @@ Table and column names are used as given, without quoting, so a table called `tr
 
 There is no comment-based metadata reader for SQLite, so the metadata check that `--db` and `--snowflake` run is skipped on this path, as it is for Postgres and MySQL.
 
+SQLite lets one column hold a number in one row and text in another. When the key column does, DataRanger compares its values as text, so `224` and `'224'` are the same key, and prints a one-line note saying so. Text that only looks like the key, such as `'0224'`, stays a different key. The column that points to the reference table is treated the same way.
+
 This source reads a SQLite file where it is. It does not attach a DuckDB database to it, and `--db` still means a DuckDB file: passing a SQLite file to `--db` fails with DuckDB's own error.
 
 ## Building control totals from SQLite

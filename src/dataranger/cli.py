@@ -627,6 +627,8 @@ def main(argv=None):
         res = patrol(facts, refs, man, mp, allowed_deletions=allowed, lam=args.threshold if args.threshold is not None else DEFAULT_LAMBDA,
                      lateness_days=lateness_days, detect_ties=not args.allow_ambiguous_autofix,
                      restrictions=rules, table=table)
+        for note in getattr(res, "notes", []):
+            print(f"dataranger: note: {note}", file=sys.stderr)
         if args.runbooks:
             from . import runbooks
             try:
