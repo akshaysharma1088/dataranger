@@ -408,15 +408,18 @@ def _restricted(restrictions, table, day, rec, before: pd.DataFrame, after: pd.D
 def write_outputs(res: PatrolResult, out: Path, title: str = "DataRanger patrol report", table: str = "transactions",
                   metadata_report=None) -> None:
     from .report import render
-    from .summary import empty_amounts
+    from .summary import check_first_order, empty_amounts
     out.mkdir(parents=True, exist_ok=True)
     if metadata_report is not None:
         pd.DataFrame(metadata_report.to_rows()).to_csv(out / "metadata.csv", index=False)
+    ranks = check_first_order(res.incidents)
     with open(out / "audit.jsonl", "w", encoding="utf-8") as f:
-        for r in res.incidents:
+        for idx, r in enumerate(res.incidents):
             clean = lambda c: {k: v for k, v in c.items() if k != "correct"} if c else c  # drop benchmark-only truth
             rec = {k: v for k, v in r.items() if k not in ("candidates", "kinds", "chosen")}
             rec |= {"chosen": clean(r.get("chosen")), "candidates": [clean(c) for c in r["candidates"]]}
+            if idx in ranks:
+                rec["check_first"] = ranks[idx]
             f.write(json.dumps(_finite_or_none(rec), default=str, allow_nan=False) + "\n")
     rows = []
     for r in res.incidents:
@@ -426,6 +429,10 @@ def write_outputs(res: PatrolResult, out: Path, title: str = "DataRanger patrol 
                      "decision": r["decision"], "action": chosen.get("action"),
                      "tier": chosen.get("tier"), "residual": chosen.get("residual")})
     columns = ["partition", "problems", "decision", "action", "tier", "residual"]
+    if ranks:  # only when at least one incident needs a person
+        for idx, row in enumerate(rows):
+            row["check_first"] = str(ranks[idx]) if idx in ranks else ""
+        columns.append("check_first")
     if any("runbooks" in r for r in res.incidents):  # only when the patrol ran with --runbooks
         from .runbooks import label
         for row, r in zip(rows, res.incidents):

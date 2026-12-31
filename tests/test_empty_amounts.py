@@ -99,7 +99,7 @@ def test_every_report_names_the_empty_amounts(tmp_path, text):
 
     with open(tmp_path / "out" / "incidents.csv", encoding="utf-8", newline="") as f:
         header, row = csv.reader(f)
-    assert header == ["partition", "problems", "decision", "action", "tier", "residual", "details"]
+    assert header == ["partition", "problems", "decision", "action", "tier", "residual", "check_first", "details"]
     assert row[:3] == ["2026-10-21", "reconcile_gap", "escalate"]
     assert row[-1] == "4 of 16 rows have no amount"
 
@@ -127,7 +127,7 @@ def test_a_table_without_empty_amounts_gets_the_reports_it_always_had(tmp_path):
     assert record["context"]["alerts"] == [{"detector": "duplicate_rows", "extra_rows": 2}, {"detector": "reconcile_gap"}]
     assert record["context"]["duplicate_business_rows"] == 2
     header = (tmp_path / "out" / "incidents.csv").read_text(encoding="utf-8").splitlines()[0]
-    assert header == "partition,problems,decision,action,tier,residual"
+    assert header == "partition,problems,decision,action,tier,residual,check_first"
     assert "| 2026-10-21 | duplicate_rows, reconcile_gap | none() |" in (tmp_path / "s.md").read_text(encoding="utf-8")
     assert "no amount" not in (tmp_path / "j.xml").read_text(encoding="utf-8")
 
@@ -215,7 +215,7 @@ console.log(JSON.stringify({chips, list: els.list.innerHTML, file, found: inc.ma
     assert "Does not match source totals: 4 of 16 rows have no amount</span>" in out["list"]
     assert out["found"] == [True] * 5 + [False]
     header, *rows = csv.reader(io.StringIO(out["file"], newline=""))
-    assert header == ["partition", "problems", "decision", "action", "tier", "residual", "details"]
+    assert header == ["partition", "problems", "decision", "action", "tier", "residual", "check_first", "details"]
     assert [r[-1] for r in rows] == [*words, ""]
 
 

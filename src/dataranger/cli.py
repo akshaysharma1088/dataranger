@@ -40,6 +40,7 @@ probability = {name: _bounded_float(name, 0.0, 1.0, include_low=False) for name 
 
 
 def print_summary(res, out, json_output=False, metadata_report=None, quiet=False):
+    from .summary import check_first_line, check_first_order, left_alone_lines, residual_value
     n = {d: sum(r["decision"] == d for r in res.incidents)
          for d in ("auto-fixed", "no action needed", "escalate", "still open")}
     if json_output:
@@ -51,6 +52,16 @@ def print_summary(res, out, json_output=False, metadata_report=None, quiet=False
                   "report": str(Path(out) / "dashboard.html")}
         if n["still open"]:
             payload["still_open"] = n["still open"]
+        ranks = check_first_order(res.incidents)
+        if ranks:
+            payload["check_first"] = [
+                {
+                    "rank": rank,
+                    "partition": "(whole table)" if res.incidents[idx].get("table_level") else res.incidents[idx].get("partition"),
+                    "residual": residual_value(res.incidents[idx]),
+                }
+                for idx, rank in sorted(ranks.items(), key=lambda kv: kv[1])
+            ]
         if getattr(res, "left_alone_gaps", None):
             payload["left_alone_gaps"] = res.left_alone_gaps
         if metadata_report is not None:
@@ -72,7 +83,9 @@ def print_summary(res, out, json_output=False, metadata_report=None, quiet=False
     still_open = f", {n['still open']} still waiting on late data" if n["still open"] else ""
     print(f"{len(res.incidents)} incidents: {n['auto-fixed']} fixed, {n['no action needed']} checked and left alone, "
           f"{n['escalate']} for you{still_open}. Report: {out}/dashboard.html")
-    from .summary import left_alone_lines
+    first_line = check_first_line(res.incidents)
+    if first_line:
+        print(first_line)
     for line in left_alone_lines(res):
         print(line)
     held = sum(bool(r.get("restricted_by")) for r in res.incidents)

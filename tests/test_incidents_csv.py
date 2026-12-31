@@ -16,7 +16,10 @@ def test_demo_writes_incidents_csv_matching_audit_and_summary(tmp_path, capsys):
     audit = [json.loads(line) for line in (out / "audit.jsonl").read_text(encoding="utf-8").splitlines()]
     incidents = pd.read_csv(out / "incidents.csv", keep_default_na=False)
 
-    assert list(incidents.columns) == ["partition", "problems", "decision", "action", "tier", "residual"]
+    expected = ["partition", "problems", "decision", "action", "tier", "residual"]
+    if escalate:
+        expected.append("check_first")
+    assert list(incidents.columns) == expected
     assert len(incidents) == len(audit) == total
     counts = incidents["decision"].value_counts()
     assert counts.get("auto-fixed", 0) == fixed

@@ -45,7 +45,7 @@ By default, `patrol` writes its outputs to `dataranger-report/` and `demo` write
 | --- | --- | --- |
 | `dashboard.html` | Always (`patrol`, `demo`) | Self-contained HTML morning report showing detected incidents, candidate repairs, verification against control totals, and escalations. |
 | `audit.jsonl` | Always (`patrol`, `demo`) | One JSON line per incident with evidence, candidate fixes, and the chosen decision. Used by `dataranger calibrate --audit` and MCP inspection tools. |
-| `incidents.csv` | Always (`patrol`, `demo`) | One row per incident for spreadsheets and scripts. Columns: `partition`, `problems`, `decision`, `action`, `tier`, `residual`, plus `runbook` when `--runbooks` is passed and `details` when a day has [empty amounts](#days-with-empty-amounts). Whole-table incidents use `(whole table)` as `partition`. |
+| `incidents.csv` | Always (`patrol`, `demo`) | One row per incident for spreadsheets and scripts. Columns: `partition`, `problems`, `decision`, `action`, `tier`, `residual`, plus `check_first` when at least one incident needs a person ([check-first order](#check-first-order-for-escalated-days)), `runbook` when `--runbooks` is passed, and `details` when a day has [empty amounts](#days-with-empty-amounts). Whole-table incidents use `(whole table)` as `partition`. |
 | `fixed_version.csv` | When a verified fix is produced | A copy of the table with verified repairs applied, for review or downstream loading. |
 | `metadata.csv` | When metadata checks run | Column-level metadata/definition coverage and check results. |
 | `resolutions.jsonl` | Appended by `dataranger note` | One JSON line per recorded human resolution (`partition`, `decision`, `checked`, `timestamp`). |
@@ -53,6 +53,27 @@ By default, `patrol` writes its outputs to `dataranger-report/` and `demo` write
 ### Markdown job summary (`--summary-md`)
 
 Pass `--summary-md FILE` to `dataranger patrol` to append a concise Markdown summary (for example, `$GITHUB_STEP_SUMMARY` in GitHub Actions) alongside the report folder.
+
+### Check-first order for escalated days
+
+When a patrol sends one or more incidents to a person (`decision == "escalate"`), DataRanger ranks them from largest measured gap to smallest so you know which day to open first:
+
+- Ranking uses the gap **as loaded** (the `none` candidate's `residual`) when it is finite, so a day loaded in cents does not fall to the bottom after a proposed rescale shrinks its residual. When the as-loaded gap is missing or not finite, it falls back to the chosen candidate's `residual`.
+- An incident where neither gap is finite (`null`, `NaN`, `inf`, or no candidate) ranks ahead of every finite gap.
+- Finite gaps sort largest first.
+- Ties break by partition date, oldest first (whole-table incidents ahead of dated ones when both gaps are unknown).
+- `incidents.csv` adds a `check_first` column right after `residual` with `1`, `2`, and so on for escalated rows and leaves other rows empty. When no incident needs a person, the column is omitted.
+- `audit.jsonl` adds the same integer `check_first` field on escalated records.
+- `--json` adds a `check_first` list ordered from rank `1` upward, with `rank`, `partition`, and `residual` (the gap used for ranking, `null` when unknown). The key is absent when no incident needs a person.
+- The terminal and Markdown summaries add one line naming the top incident and whether the figure is as loaded or after the best-supported fix, for example:
+
+```text
+Check first: 2026-10-20, 9,707.6% off the source as loaded
+```
+
+When ranking fell back to the chosen candidate, the line ends with `after best-supported fix`. When neither gap could be computed, the line reads `gap unknown` instead of a percentage. The Markdown `Needs a person` table and the dashboard's `Needs you` list are sorted in the same order, and the dashboard shows `#1`, `#2`, and so on beside each escalated incident.
+
+This order comes strictly from the measured gap to the source's control totals. It changes no decision, threshold, or exit code, and it is not a confidence score or probability.
 
 ### Days left alone that differ from the source
 
